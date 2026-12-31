@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
-import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isPinch } from './music.js';
+import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isLandmarkDrawable, isPinch } from './music.js';
 
 const HAND_MODEL = '/models/hand_landmarker.task';
 const WASM_ROOT = '/wasm';
@@ -137,8 +137,7 @@ function processHands(landmarks,now,handedness=[]){
     return {lm,raw,id,pinched,thumbValid};
   });
   $('handCount').textContent=`${state.hands.length} ${state.hands.length===1?'hand':'hands'}`;
-  const readyHands=state.hands.filter(hand=>hand.thumbValid).length;
-  const gestureStatus=state.hands.length<2?'Show both hands to draw a string':readyHands<2?'Keep both thumbs visible to pinch':'Pinch thumb + index on both hands, stretch, then release';
+  const gestureStatus=state.hands.length<2?'Show both hands to draw a string':'Pinch thumb + index on both hands, stretch, then release';
   if (!state.drawGestureActive && !state.retune) $('stageHint').textContent=gestureStatus;
   const activeIds=new Set(state.hands.map(h=>h.id));
   for(const [id,filter] of state.handFilters){
@@ -251,7 +250,7 @@ function draw(now){
     const color=h.pinched?'#fff':palette[state.hands.indexOf(h)%palette.length];
     // Draw the thumb marker only when its landmark chain passed validation.
     [8,12,16,20].forEach(tip=>{const p=toPoint(h.lm[tip]);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=13;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();});
-    if(h.thumbValid){const p=toPoint(h.raw[4]);ctx.fillStyle='#ffcf70';ctx.shadowColor='#ffcf70';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();}
+    if(isLandmarkDrawable(h.lm,4)){const p=toPoint(h.lm[4]);ctx.fillStyle='#ffcf70';ctx.shadowColor='#ffcf70';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();}
     ctx.shadowBlur=0;
     if(h.pinched){const p=toPoint(h.lm[8]);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.stroke();}
   });

@@ -56,6 +56,18 @@ export function isThumbLandmarkReliable(landmarks) {
   return !inside || nearIndexTip;
 }
 
+
+// Drawing eligibility is intentionally independent from gesture eligibility.
+// MediaPipe provides a thumb-tip estimate even for side-on hands where the
+// conservative occlusion heuristic may reject it. Draw only finite, in-frame
+// coordinates; pinch logic continues to use its own palm-relative test.
+export function isLandmarkDrawable(landmarks, index) {
+  if (!Array.isArray(landmarks) || index < 0 || index >= landmarks.length) return false;
+  const point = landmarks[index];
+  return !!point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
+    point.x >= -0.05 && point.x <= 1.05 && point.y >= -0.05 && point.y <= 1.05;
+}
+
 export function pinchRatio(landmarks) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
   const palmScale = Math.max(distance(landmarks[0], landmarks[9]), distance(landmarks[5], landmarks[17]) * 1.15, 0.02);

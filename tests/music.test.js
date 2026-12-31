@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES,STRING_ZONES,zoneForY,isThumbLandmarkReliable,isPinch,pinchRatio} from '../public/src/music.js';
+import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES,STRING_ZONES,zoneForY,isThumbLandmarkReliable,isLandmarkDrawable,isPinch,pinchRatio} from '../public/src/music.js';
 test('distance calculates two-dimensional distance',()=>assert.equal(distance({x:0,y:0},{x:3,y:4}),5));
 test('segmentCrossing returns the point along the string',()=>assert.equal(segmentCrossing({x:5,y:-5},{x:5,y:5},{x:0,y:0},{x:10,y:0}),.5));
 test('parallel segments do not count as a crossing',()=>assert.equal(segmentCrossing({x:0,y:2},{x:10,y:2},{x:0,y:0},{x:10,y:0}),null));
@@ -52,3 +52,6 @@ test('missing pinch landmarks safely return false', () => {
   const hand = sampleHand(); hand[4] = { x: NaN, y: .2 };
   assert.equal(isPinch(hand), false);
 });
+
+test('thumb marker draws a valid thumb landmark even when conservative thumb heuristic rejects the pose',()=>{const hand=sampleHand();hand[4]={x:0.31,y:0.58,z:0};assert.equal(isLandmarkDrawable(hand,4),true);});
+test('thumb marker hides missing or invalid thumb coordinates',()=>{const hand=sampleHand();hand[4]={x:NaN,y:0.4};assert.equal(isLandmarkDrawable(hand,4),false);hand[4]={x:1.4,y:0.4};assert.equal(isLandmarkDrawable(hand,4),false);});

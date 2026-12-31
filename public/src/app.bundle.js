@@ -4196,6 +4196,11 @@ function isThumbLandmarkReliable(landmarks) {
   const nearIndexTip = distance(tip, landmarks[8]) < palmScale * 0.42;
   return !inside || nearIndexTip;
 }
+function isLandmarkDrawable(landmarks, index) {
+  if (!Array.isArray(landmarks) || index < 0 || index >= landmarks.length) return false;
+  const point = landmarks[index];
+  return !!point && Number.isFinite(point.x) && Number.isFinite(point.y) && point.x >= -0.05 && point.x <= 1.05 && point.y >= -0.05 && point.y <= 1.05;
+}
 function pinchRatio(landmarks) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
   const palmScale = Math.max(distance(landmarks[0], landmarks[9]), distance(landmarks[5], landmarks[17]) * 1.15, 0.02);
@@ -4394,8 +4399,7 @@ function processHands(landmarks, now, handedness = []) {
     return { lm, raw, id, pinched, thumbValid };
   });
   $2("handCount").textContent = `${state.hands.length} ${state.hands.length === 1 ? "hand" : "hands"}`;
-  const readyHands = state.hands.filter((hand) => hand.thumbValid).length;
-  const gestureStatus = state.hands.length < 2 ? "Show both hands to draw a string" : readyHands < 2 ? "Keep both thumbs visible to pinch" : "Pinch thumb + index on both hands, stretch, then release";
+  const gestureStatus = state.hands.length < 2 ? "Show both hands to draw a string" : "Pinch thumb + index on both hands, stretch, then release";
   if (!state.drawGestureActive && !state.retune) $2("stageHint").textContent = gestureStatus;
   const activeIds = new Set(state.hands.map((h2) => h2.id));
   for (const [id, filter] of state.handFilters) {
@@ -4616,8 +4620,8 @@ function draw(now) {
       ctx.arc(p2.x, p2.y, 4, 0, Math.PI * 2);
       ctx.fill();
     });
-    if (h3.thumbValid) {
-      const p2 = toPoint(h3.raw[4]);
+    if (isLandmarkDrawable(h3.lm, 4)) {
+      const p2 = toPoint(h3.lm[4]);
       ctx.fillStyle = "#ffcf70";
       ctx.shadowColor = "#ffcf70";
       ctx.shadowBlur = 16;
