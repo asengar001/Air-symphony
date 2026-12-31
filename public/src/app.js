@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
-import { distance, distanceToSegment, segmentCrossing, noteForLength, midpoint, nearestEndpoint, NOTES } from './music.js';
+import { distance, distanceToSegment, segmentCrossing, noteForLength, midpoint, NOTES } from './music.js';
 
 const HAND_MODEL = '/models/hand_landmarker.task';
 const WASM_ROOT = '/wasm';
@@ -131,7 +131,7 @@ function processHands(landmarks,now,handedness=[]){
     const wasPinched=state.pinchStates.get(id)||false;
     const pinched=pinch(lm,wasPinched,thumbValid);
     state.pinchStates.set(id,pinched);
-    return {lm,id,pinched,justPinched:pinched&&!wasPinched,thumbValid};
+    return {lm,id,pinched,thumbValid};
   });
   $('handCount').textContent=`${state.hands.length} ${state.hands.length===1?'hand':'hands'}`;
   const activeIds=new Set(state.hands.map(h=>h.id));
@@ -160,20 +160,15 @@ function processHands(landmarks,now,handedness=[]){
     }
     state.retune=null;
   } else if(held.length===1){
-    const hand=held[0];
-    // Retuning is an intentional action: the pinch must BEGIN close to an
-    // existing endpoint. A pinch elsewhere must never grab a string later.
-    if(!state.retune && hand.justPinched){
-      const start=pinchPoint(hand.lm);
-      const target=nearestEndpoint(start,state.strings,64);
-      if(target)state.retune={string:target.string,end:target.end};
+    const p=toPoint(held[0].lm[8]);
+    if(!state.retune){
+      let closest=null,nearest=92;
+      for(const string of state.strings)for(const end of ['a','b']){const d=distance(p,string[end]);if(d<nearest){nearest=d;closest={string,end};}}
+      if(closest)state.retune=closest;
     }
     if(state.retune){
-      // Track the thumb/index midpoint, not the index fingertip, so opening
-      // the pinch does not drag the endpoint away from the intended anchor.
-      const p=pinchPoint(hand.lm);
       const {string,end}=state.retune, fixed=string[end==='a'?'b':'a'];
-      string[end]={...p};string.length=distance(fixed,p);string.note=noteFor(string.length);
+      string[end]=p;string.length=distance(fixed,p);string.note=noteFor(string.length);
     }
   } else {
     state.retune=null;

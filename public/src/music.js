@@ -6,15 +6,3 @@ export function segmentCrossing(p0,p1,a,b){const rx=p1.x-p0.x,ry=p1.y-p0.y,sx=b.
 export function distanceToSegment(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,u=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p.x-a.x-u*dx,p.y-a.y-u*dy);}
 
 export function midpoint(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
-
-// Return the closest string endpoint only when it is inside the intentional retune radius.
-export function nearestEndpoint(point, strings, maxDistance=64){
-  let closest=null,nearest=maxDistance;
-  for(const string of strings){
-    for(const end of ['a','b']){
-      const d=distance(point,string[end]);
-      if(d<=nearest){nearest=d;closest={string,end,distance:d};}
-    }
-  }
-  return closest;
-}
