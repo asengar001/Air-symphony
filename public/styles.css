@@ -30,22 +30,11 @@
 .hero-art-home .orbit-b{width:490px;height:210px;border-color:#36d9ed44}
 .hero-art-home .orbit-c{width:340px;height:270px;border-color:#e9a8d944}
 .hero-art-home .art-label{z-index:4;color:#9eb7e6}
-.intro-sounds,.how-section{grid-column:1 / -1;width:100%;max-width:none;margin-top:28px}
-.intro-sounds{padding:20px 22px;border:1px solid #9d8cff66;border-radius:20px;background:linear-gradient(110deg,#211d42d9,#111b35df);box-shadow:0 12px 45px #0003,inset 0 0 35px #9b8bfa0b}
-.intro-sounds .section-label{justify-content:center;margin-bottom:17px}
-.intro-sounds .section-index{display:none}
-.intro-sounds .section-label>span:last-child{align-items:center}
-.intro-sounds .section-label b{font-size:12px;letter-spacing:1.2px}
-.intro-sounds .section-label small{font-size:10px}
-.intro-sounds .instrument-card{min-height:76px;align-items:center;justify-content:center;text-align:center;border-radius:30px;padding:12px}
-.intro-sounds .instrument-symbol{font-size:24px}
-.intro-sounds .instrument-card small{display:none}
-.intro-sounds .instrument-card.active{border-color:#7de7f6;box-shadow:0 0 18px #9c6cff66,inset 0 0 18px #5ddff522}
 .how-section{margin-top:20px}
 .how-section .section-label{margin-bottom:12px}
 .how-grid article{min-height:112px;background:linear-gradient(145deg,#111a32d9,#10152ad9)}
-@media(max-width:850px){.home-nav{gap:13px;margin-right:14px}.home-nav a{font-size:10px}.intro{grid-template-columns:1fr;gap:0;padding-top:30px}.hero-copy{padding:20px 0 4px}.hero-copy h1{white-space:normal}.hero-art-home{grid-column:1;grid-row:2;height:270px;margin:0 auto}.intro-sounds,.how-section{grid-column:1}.intro-sounds{margin-top:18px}}
-@media(max-width:600px){.home-nav{display:none}.intro{padding-top:25px}.hero-copy h1{font-size:clamp(50px,13vw,72px);letter-spacing:-3px}.hero-lead{font-size:15px}.hero-copy .intro-copy{font-size:13px}.hero-copy .hero-actions{flex-direction:row;max-width:none;gap:8px}.hero-copy .primary-btn,.hero-copy .secondary-btn{padding:12px 13px;font-size:10px}.hero-art-home{height:205px}.hero-art-home .orbit-a{width:270px}.hero-art-home .orbit-b{width:320px}.hero-art-home .orbit-c{width:220px}.intro-sounds{padding:14px 10px}.intro-sounds .instrument-grid{gap:6px}.intro-sounds .instrument-card{min-height:68px;padding:8px 3px}.intro-sounds .instrument-name{font-size:9px}.intro-sounds .instrument-symbol{font-size:20px}.how-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){.home-nav{gap:13px;margin-right:14px}.home-nav a{font-size:10px}.intro{grid-template-columns:1fr;gap:0;padding-top:30px}.hero-copy{padding:20px 0 4px}.hero-copy h1{white-space:normal}.hero-art-home{grid-column:1;grid-row:2;height:270px;margin:0 auto}.how-section{grid-column:1}}
+@media(max-width:600px){.home-nav{display:none}.intro{padding-top:25px}.hero-copy h1{font-size:clamp(50px,13vw,72px);letter-spacing:-3px}.hero-lead{font-size:15px}.hero-copy .intro-copy{font-size:13px}.hero-copy .hero-actions{flex-direction:row;max-width:none;gap:8px}.hero-copy .primary-btn,.hero-copy .secondary-btn{padding:12px 13px;font-size:10px}.hero-art-home{height:205px}.hero-art-home .orbit-a{width:270px}.hero-art-home .orbit-b{width:320px}.hero-art-home .orbit-c{width:220px}.how-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:420px){.hero-copy .hero-actions{flex-direction:column;align-items:stretch}.hero-copy .primary-btn,.hero-copy .secondary-btn{width:100%}.how-grid{grid-template-columns:1fr}.how-grid article{min-height:88px}}
 
 /* Six-zone placement guide toggle */
