@@ -1,7 +1,10 @@
 import { Synth, INSTRUMENTS } from './audio.js';
 import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES } from './music.js';
 
-const MEDIAPIPE_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm';
+const MEDIAPIPE_SOURCES = [
+  { module: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs', wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm' },
+  { module: 'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs', wasm: 'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm' }
+];
 const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const $ = id => document.getElementById(id);
 const canvas = $('stage');
@@ -115,10 +118,24 @@ function draw(now){
   if(now-state.lastFrame>0){state.fps=.85*state.fps+.15*(1000/(now-state.lastFrame));$('fpsLabel').textContent=`${Math.round(state.fps)} FPS`; }state.lastFrame=now;
 }
 async function loadHandTracker(){
-  const {FilesetResolver,HandLandmarker}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22');
-  const files=await FilesetResolver.forVisionTasks(MEDIAPIPE_CDN);
-  const options={baseOptions:{modelAssetPath:HAND_MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.4,minTrackingConfidence:.4};
-  try{return await HandLandmarker.createFromOptions(files,options);}catch{options.baseOptions.delegate='CPU';return HandLandmarker.createFromOptions(files,options);}
+  const failures=[];
+  for(const source of MEDIAPIPE_SOURCES){
+    try{
+      setStatus('Loading hand tracking library…');
+      const {FilesetResolver,HandLandmarker}=await import(source.module);
+      const files=await FilesetResolver.forVisionTasks(source.wasm);
+      const options={baseOptions:{modelAssetPath:HAND_MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.4,minTrackingConfidence:.4};
+      try{return await HandLandmarker.createFromOptions(files,options);}
+      catch(gpuError){
+        options.baseOptions.delegate='CPU';
+        try{return await HandLandmarker.createFromOptions(files,options);}
+        catch(cpuError){throw new Error(`GPU and CPU hand tracking initialization failed: ${cpuError.message||gpuError.message}`);}
+      }
+    }catch(error){
+      failures.push(`${source.module}: ${error.message||error}`);
+    }
+  }
+  throw new Error(`Could not load MediaPipe from either CDN. Check your internet connection, ad blocker, or network firewall. ${failures.join(' | ')}`);
 }
 async function startCamera(){
   $('startCamera').disabled=true;setStatus('Requesting camera…');
@@ -127,7 +144,12 @@ async function startCamera(){
     const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
     state.stream=stream;video.srcObject=stream;await video.play();setStatus('Loading hand tracking…');
     state.tracker=await loadHandTracker();state.mode='camera';await enterStage();
-  }catch(err){state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;setStatus(err.name==='NotAllowedError'?'Camera permission was denied. Allow camera access and try again.':err.message||'Could not start camera.');$('startCamera').disabled=false;}
+  }catch(err){
+    console.error('Air Symphony camera startup failed:',err);
+    state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
+    const message=err.name==='NotAllowedError'?'Camera permission was denied. Allow camera access and try again.':err.message||'Could not start camera.';
+    setStatus(message);$('startCamera').disabled=false;
+  }
 }
 async function startTouch(){state.mode='touch';await enterStage();$('stageHint').textContent='Drag anywhere to draw a string, then swipe across it to play';}
 async function enterStage(){await synth.start();intro.hidden=true;stageWrap.hidden=false;document.body.classList.add('playing');$('modeLabel').textContent=state.mode==='camera'?'Live hand performance':'Touch / mouse performance';setStatus(state.mode==='camera'?'Camera active':'Touch mode active',true);resize();if(!raf)loop();}
