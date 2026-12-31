@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080b18">
+  <meta name="description" content="Air Symphony — play glowing musical strings with your hands, in the air.">
+  <title>Air Symphony — Play the invisible</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Air Symphony home"><span class="brand-mark">♫</span><span>air<span class="brand-light">symphony</span></span></a>
+      <div class="top-actions"><span class="live-dot" id="liveDot"></span><span id="statusText">Ready to play</span><button class="icon-btn" id="helpBtn" aria-label="How to play">?</button></div>
+    </header>
+
+    <section class="intro" id="intro">
+      <div class="eyebrow"><span class="eyebrow-line"></span> A new way to make music</div>
+      <h1>Play the <span>invisible.</span></h1>
+      <p class="intro-copy">Draw luminous strings in the air. Pluck them with a flick of your fingers. No instrument required.</p>
+      <div class="hero-actions"><button class="primary-btn" id="startCamera"><span>✦</span> Start with camera</button><button class="secondary-btn" id="startTouch">Try without camera</button></div>
+      <p class="privacy-note">Your camera stays on your device. Video is never uploaded.</p>
+      <div class="intro-instruments" role="group" aria-label="Choose your instrument">
+        <span class="instrument-caption">CHOOSE YOUR SOUND</span>
+        <button class="tool-btn instrument-btn active" data-instrument="piano" aria-pressed="true">♬ <span>Piano</span></button>
+        <button class="tool-btn instrument-btn" data-instrument="harp" aria-pressed="false">♮ <span>Harp</span></button>
+        <button class="tool-btn instrument-btn" data-instrument="guitar" aria-pressed="false">♫ <span>Guitar</span></button>
+        <button class="tool-btn instrument-btn" data-instrument="synth" aria-pressed="false">⌁ <span>Synth</span></button>
+        <button class="tool-btn instrument-btn" data-instrument="strings" aria-pressed="false">〰 <span>Strings</span></button>
+      </div>
+      <div class="how-grid">
+        <article><span class="step-number">01</span><div class="gesture-icon pinch-icon">⌁</div><h3>Pinch both hands</h3><p>Bring thumb and fingers together on each hand.</p></article>
+        <article><span class="step-number">02</span><div class="gesture-icon stretch-icon">↔</div><h3>Stretch a string</h3><p>Move your hands apart, then open your fingers.</p></article>
+        <article><span class="step-number">03</span><div class="gesture-icon pluck-icon">〰</div><h3>Play a note</h3><p>Flick a fingertip across a glowing string.</p></article>
+      </div>
+    </section>
+
+    <section class="stage-wrap" id="stageWrap" hidden>
+      <div class="stage-topline"><div><span class="stage-kicker">YOUR INSTRUMENT</span><strong id="modeLabel">Live performance</strong></div><div class="stage-meta"><span id="handCount">0 hands</span><span class="meta-separator">·</span><span id="fpsLabel">-- FPS</span></div></div>
+      <div class="canvas-frame"><canvas id="stage" aria-label="Interactive musical instrument"></canvas><div class="stage-hint" id="stageHint">Pinch with both hands and pull apart to draw your first string</div></div>
+      <div class="control-dock">
+        <div class="dock-group"><button class="tool-btn" id="undoBtn" title="Undo last string">↶ <span>Undo</span></button><button class="tool-btn" id="clearBtn" title="Clear strings">⌫ <span>Clear</span></button><button class="tool-btn" id="songBtn" title="Load song layout">♫ <span>Song</span></button></div>
+        <div class="dock-group instrument-picker" role="group" aria-label="Choose instrument">
+          <span class="instrument-caption">SOUND</span>
+          <button class="tool-btn instrument-btn active" data-instrument="piano" aria-pressed="true">♬ <span>Piano</span></button>
+          <button class="tool-btn instrument-btn" data-instrument="harp" aria-pressed="false">♮ <span>Harp</span></button>
+          <button class="tool-btn instrument-btn" data-instrument="guitar" aria-pressed="false">♫ <span>Guitar</span></button>
+          <button class="tool-btn instrument-btn" data-instrument="synth" aria-pressed="false">⌁ <span>Synth</span></button>
+          <button class="tool-btn instrument-btn" data-instrument="strings" aria-pressed="false">〰 <span>Strings</span></button>
+        </div>
+        <div class="dock-group secondary-tools"><button class="tool-btn" id="lookBtn" title="Change visual theme">✧ <span>Theme</span></button><button class="tool-btn" id="cameraBtn" title="Show or hide camera">◉ <span>Camera</span></button></div>
+        <button class="exit-btn" id="exitBtn">Exit</button>
+      </div>
+      <p class="mobile-tip">Tip: use landscape orientation for more room to play.</p>
+    </section>
+
+    <footer class="footer"><span> AIR SYMPHONY <span class="footer-dot">·</span> MADE FOR THE MOMENT</span><span>Works in modern desktop and mobile browsers</span></footer>
+  </main>
+
+  <dialog id="helpDialog" class="help-dialog"><button class="dialog-close" id="closeHelp" aria-label="Close">×</button><span class="stage-kicker">QUICK GUIDE</span><h2>Make music with your hands</h2><ol><li><b>Draw:</b> pinch thumb, index and middle fingers on both hands. Hold briefly, pull apart, then release.</li><li><b>Pluck:</b> move an open fingertip quickly across a string.</li><li><b>Retune:</b> pinch near one end of a string and move that hand.</li><li><b>Mouse / touch:</b> drag to draw a string, then swipe across it to play.</li></ol><p>Use bright, even lighting and keep your hands visible.</p></dialog>
+  <video id="cameraFeed" playsinline muted></video>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
