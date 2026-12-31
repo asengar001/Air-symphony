@@ -3,66 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#080b18">
-  <meta name="description" content="Air Symphony — play glowing musical strings with your hands, in the air.">
-  <title>Air Symphony — Play the invisible</title>
+  <meta name="theme-color" content="#070914">
+  <meta name="description" content="Air Symphony — shape sound with your hands. A gesture-controlled virtual instrument.">
+  <title>Air Symphony — Shape the sound</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <main class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Air Symphony home"><span class="brand-mark">♫</span><span>air<span class="brand-light">symphony</span></span></a>
-      <div class="top-actions"><span class="live-dot" id="liveDot"></span><span id="statusText">Ready to play</span><button class="icon-btn" id="helpBtn" aria-label="How to play">?</button></div>
+      <a class="brand" href="/" aria-label="Air Symphony home"><span class="brand-mark"><span>Ａ</span></span><span class="brand-name">AIR<span>SYMPHONY</span></span></a>
+      <div class="top-actions"><span class="status-pill"><i class="live-dot" id="liveDot"></i><span id="statusText">Studio ready</span></span><button class="icon-btn" id="helpBtn" aria-label="How to play" title="How to play">?</button></div>
     </header>
 
     <section class="intro" id="intro">
-      <div class="eyebrow"><span class="eyebrow-line"></span> A new way to make music</div>
-      <h1>Play the <span>invisible.</span></h1>
-      <p class="intro-copy">Draw luminous strings in the air. Pluck them with a flick of your fingers. No instrument required.</p>
-      <div class="hero-actions"><button class="primary-btn" id="startCamera"><span>✦</span> Start with camera</button><button class="secondary-btn" id="startTouch">Try without camera</button></div>
-      <p class="privacy-note">Your camera stays on your device. Video is never uploaded.</p>
-      <div class="intro-instruments" role="group" aria-label="Choose your instrument">
-        <span class="instrument-caption">CHOOSE YOUR SOUND</span>
-        <button class="tool-btn instrument-btn active" data-instrument="piano" aria-pressed="true">♬ <span>Piano</span></button>
-        <button class="tool-btn instrument-btn" data-instrument="harp" aria-pressed="false">♮ <span>Harp</span></button>
-        <button class="tool-btn instrument-btn" data-instrument="guitar" aria-pressed="false">♫ <span>Guitar</span></button>
-        <button class="tool-btn instrument-btn" data-instrument="synth" aria-pressed="false">⌁ <span>Synth</span></button>
-        <button class="tool-btn instrument-btn" data-instrument="strings" aria-pressed="false">〰 <span>Strings</span></button>
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> THE INSTRUMENT IS THE AIR <span class="eyebrow-line"></span></div>
+        <h1>Make space<br>for <span>sound.</span></h1>
+        <p class="intro-copy">A new kind of music studio. Shape luminous strings with your hands, then bring them to life with a gesture.</p>
+        <div class="hero-actions"><button class="primary-btn" id="startCamera"><span class="button-spark">✦</span> Enter camera studio <span class="button-arrow">↗</span></button><button class="secondary-btn" id="startTouch"><span>◌</span> Explore without camera</button></div>
+        <div class="privacy-note"><span class="privacy-icon">◈</span> Private by design · Camera stays on your device</div>
       </div>
-      <div class="how-grid">
-        <article><span class="step-number">01</span><div class="gesture-icon pinch-icon">⌁</div><h3>Pinch both hands</h3><p>Bring thumb and fingers together on each hand.</p></article>
-        <article><span class="step-number">02</span><div class="gesture-icon stretch-icon">↔</div><h3>Stretch a string</h3><p>Move your hands apart, then open your fingers.</p></article>
-        <article><span class="step-number">03</span><div class="gesture-icon pluck-icon">〰</div><h3>Play a note</h3><p>Flick a fingertip across a glowing string.</p></article>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div>
+        <div class="hero-core"><div class="core-glow"></div><div class="hero-string string-a"></div><div class="hero-string string-b"></div><div class="hero-string string-c"></div><div class="hero-string string-d"></div><div class="hero-string string-e"></div><div class="core-star">✧</div></div>
+        <span class="art-label label-top">GESTURE / SOUND</span><span class="art-label label-bottom">FREQUENCY OF FEELING — 001</span>
       </div>
+      <section class="sound-select intro-sounds" aria-label="Choose your instrument">
+        <div class="section-label"><span class="section-index">01</span><span><b>CHOOSE YOUR VOICE</b><small>Select an instrument to begin</small></span></div>
+        <div class="instrument-grid" role="group" aria-label="Choose your instrument">
+          <button class="instrument-card instrument-btn active" data-instrument="piano" aria-pressed="true"><span class="instrument-symbol">♬</span><span class="instrument-name">Piano</span><small>Warm · expressive</small><i class="selected-mark">✓</i></button>
+          <button class="instrument-card instrument-btn" data-instrument="harp" aria-pressed="false"><span class="instrument-symbol">♮</span><span class="instrument-name">Harp</span><small>Airy · delicate</small><i class="selected-mark">✓</i></button>
+          <button class="instrument-card instrument-btn" data-instrument="guitar" aria-pressed="false"><span class="instrument-symbol">♫</span><span class="instrument-name">Guitar</span><small>Organic · mellow</small><i class="selected-mark">✓</i></button>
+          <button class="instrument-card instrument-btn" data-instrument="synth" aria-pressed="false"><span class="instrument-symbol">⌁</span><span class="instrument-name">Synth</span><small>Electric · vivid</small><i class="selected-mark">✓</i></button>
+          <button class="instrument-card instrument-btn" data-instrument="strings" aria-pressed="false"><span class="instrument-symbol">〰</span><span class="instrument-name">Strings</span><small>Cinematic · lush</small><i class="selected-mark">✓</i></button>
+        </div>
+      </section>
+      <section class="how-section">
+        <div class="section-label"><span class="section-index">02</span><span><b>THE GESTURE LANGUAGE</b><small>Three simple movements. Infinite expression.</small></span></div>
+        <div class="how-grid">
+          <article><span class="step-number">01 / DRAW</span><div class="gesture-icon pinch-icon">⌁</div><h3>Pinch to connect</h3><p>Bring thumb and fingers together on both hands.</p></article>
+          <article><span class="step-number">02 / SHAPE</span><div class="gesture-icon stretch-icon">↔</div><h3>Stretch the space</h3><p>Move your hands apart to create a new string.</p></article>
+          <article><span class="step-number">03 / PLAY</span><div class="gesture-icon pluck-icon">〰</div><h3>Pluck the light</h3><p>Flick a fingertip across a string to play a note.</p></article>
+        </div>
+      </section>
     </section>
 
     <section class="stage-wrap" id="stageWrap" hidden>
-      <div class="stage-topline"><div><span class="stage-kicker">YOUR INSTRUMENT</span><strong id="modeLabel">Live performance</strong></div><div class="stage-meta"><span id="handCount">0 hands</span><span class="meta-separator">·</span><span id="fpsLabel">-- FPS</span></div></div>
-      <div class="canvas-frame"><canvas id="stage" aria-label="Interactive musical instrument"></canvas><div class="stage-hint" id="stageHint">Pinch with both hands and pull apart to draw your first string</div></div>
-      <div class="control-dock">
-        <div class="dock-group"><button class="tool-btn" id="undoBtn" title="Undo last string">↶ <span>Undo</span></button><button class="tool-btn" id="clearBtn" title="Clear strings">⌫ <span>Clear</span></button><button class="tool-btn" id="songBtn" title="Load song layout">♫ <span>Song</span></button></div>
-        <div class="dock-group instrument-picker" role="group" aria-label="Choose instrument">
-          <span class="instrument-caption">SOUND</span>
-          <button class="tool-btn instrument-btn active" data-instrument="piano" aria-pressed="true">♬ <span>Piano</span></button>
-          <button class="tool-btn instrument-btn" data-instrument="harp" aria-pressed="false">♮ <span>Harp</span></button>
-          <button class="tool-btn instrument-btn" data-instrument="guitar" aria-pressed="false">♫ <span>Guitar</span></button>
-          <button class="tool-btn instrument-btn" data-instrument="synth" aria-pressed="false">⌁ <span>Synth</span></button>
-          <button class="tool-btn instrument-btn" data-instrument="strings" aria-pressed="false">〰 <span>Strings</span></button>
+      <div class="studio-heading"><div><div class="eyebrow studio-eyebrow"><span class="eyebrow-line"></span> AIR SYMPHONY / LIVE SESSION</div><h2>Your sound space<span>.</span></h2><p>Move with intention. Let the strings answer.</p></div><div class="session-readout"><span class="readout-label">SESSION STATUS</span><strong><i class="live-dot" id="studioLiveDot"></i><span id="modeLabel">Live performance</span></strong><div class="stage-meta"><span id="handCount">0 hands</span><span class="meta-separator">·</span><span id="fpsLabel">-- FPS</span></div></div></div>
+      <div class="studio-layout">
+        <div class="performance-column">
+          <div class="canvas-frame"><div class="canvas-top-overlay"><span><i class="signal-dot"></i> PERFORMANCE CANVAS</span><span class="canvas-coordinate">INTERACTIVE FIELD / 16:09</span></div><canvas id="stage" aria-label="Interactive musical instrument"></canvas><div class="stage-hint" id="stageHint">Pinch with both hands and pull apart to draw your first string</div><div class="canvas-bottom-overlay"><span>✧ AIR STRINGS</span><span>MOVE · SHAPE · PLAY</span></div></div>
+          <div class="control-dock">
+            <div class="dock-group action-tools"><button class="tool-btn" id="undoBtn" title="Undo last string"><b>↶</b><span>Undo</span></button><button class="tool-btn" id="clearBtn" title="Clear strings"><b>⌫</b><span>Clear</span></button><button class="tool-btn" id="songBtn" title="Load song layout"><b>♫</b><span>Preset</span></button></div>
+            <div class="dock-group secondary-tools"><button class="tool-btn" id="calibrateBtn" title="Adjust camera hand tracking"><b>☷</b><span>Calibrate</span></button><button class="tool-btn" id="lookBtn" title="Change visual theme"><b>✧</b><span>Visuals</span></button><button class="tool-btn" id="cameraBtn" title="Show or hide camera"><b>◉</b><span>Camera</span></button><button class="exit-btn" id="exitBtn">Exit studio ↗</button></div>
+          </div>
+          <p class="mobile-tip">For the widest playing field, rotate your device to landscape.</p>
         </div>
-        <div class="dock-group secondary-tools"><button class="tool-btn" id="lookBtn" title="Change visual theme">✧ <span>Theme</span></button><button class="tool-btn" id="cameraBtn" title="Show or hide camera">◉ <span>Camera</span></button></div>
-        <button class="exit-btn" id="exitBtn">Exit</button>
+        <aside class="studio-sidebar">
+          <section class="sidebar-panel instrument-panel"><div class="panel-heading"><span class="panel-number">01</span><div><b>INSTRUMENT</b><small>Choose your sound</small></div><span class="panel-live">LIVE</span></div><div class="studio-instruments" role="group" aria-label="Choose instrument">
+            <button class="studio-instrument instrument-btn active" data-instrument="piano" aria-pressed="true"><span class="mini-instrument-icon">♬</span><span><b>Piano</b><small>Warm & expressive</small></span><i>✓</i></button>
+            <button class="studio-instrument instrument-btn" data-instrument="harp" aria-pressed="false"><span class="mini-instrument-icon">♮</span><span><b>Harp</b><small>Airy & delicate</small></span><i>✓</i></button>
+            <button class="studio-instrument instrument-btn" data-instrument="guitar" aria-pressed="false"><span class="mini-instrument-icon">♫</span><span><b>Guitar</b><small>Organic & mellow</small></span><i>✓</i></button>
+            <button class="studio-instrument instrument-btn" data-instrument="synth" aria-pressed="false"><span class="mini-instrument-icon">⌁</span><span><b>Synth</b><small>Electric & vivid</small></span><i>✓</i></button>
+            <button class="studio-instrument instrument-btn" data-instrument="strings" aria-pressed="false"><span class="mini-instrument-icon">〰</span><span><b>Strings</b><small>Cinematic & lush</small></span><i>✓</i></button>
+          </div></section>
+          <section class="sidebar-panel gesture-panel"><div class="panel-heading"><span class="panel-number">02</span><div><b>GESTURE GUIDE</b><small>Your hands are the instrument</small></div></div><div class="gesture-row"><span class="gesture-mini">⌁</span><span><b>Pinch + stretch</b><small>Create a new string</small></span></div><div class="gesture-row"><span class="gesture-mini">↗</span><span><b>Fingertip sweep</b><small>Pluck a note</small></span></div><div class="gesture-row"><span class="gesture-mini">◌</span><span><b>Pinch near an end</b><small>Retune the string</small></span></div></section>
+        </aside>
       </div>
-      <p class="mobile-tip">Tip: use landscape orientation for more room to play.</p>
     </section>
 
-    <footer class="footer"><span> AIR SYMPHONY <span class="footer-dot">·</span> MADE FOR THE MOMENT</span><span>Works in modern desktop and mobile browsers</span></footer>
+    <footer class="footer"><span>AIR SYMPHONY <span class="footer-dot">✦</span> SHAPE THE SOUND</span><span>Designed for hands-on imagination</span></footer>
   </main>
 
-  <dialog id="helpDialog" class="help-dialog"><button class="dialog-close" id="closeHelp" aria-label="Close">×</button><span class="stage-kicker">QUICK GUIDE</span><h2>Make music with your hands</h2><ol><li><b>Draw:</b> pinch thumb, index and middle fingers on both hands. Hold briefly, pull apart, then release.</li><li><b>Pluck:</b> move an open fingertip quickly across a string.</li><li><b>Retune:</b> pinch near one end of a string and move that hand.</li><li><b>Mouse / touch:</b> drag to draw a string, then swipe across it to play.</li></ol><p>Use bright, even lighting and keep your hands visible.</p></dialog>
+  <dialog id="calibrationDialog" class="help-dialog calibration-dialog">
+    <button class="dialog-close" id="closeCalibration" aria-label="Close">×</button><div class="dialog-eyebrow">STUDIO SETTINGS / 01</div><h2>Find your <span>flow.</span></h2><p>Fine-tune how Air Symphony reads your hands. Changes apply instantly and stay saved on this device.</p>
+    <div class="calibration-control"><label class="calibration-label" for="pinchSensitivity"><span><b>Pinch sensitivity</b><small>How easily a pinch is recognised</small></span><strong id="pinchSensitivityValue">36%</strong></label><input id="pinchSensitivity" class="calibration-range" type="range" min="20" max="55" step="1" value="36"><div class="range-ends"><span>PRECISE</span><span>RESPONSIVE</span></div></div>
+    <div class="calibration-control"><label class="calibration-label" for="trackingSmoothing"><span><b>Movement response</b><small>Balance smoothness and quick movement</small></span><strong id="trackingSmoothingValue">Balanced</strong></label><input id="trackingSmoothing" class="calibration-range" type="range" min="25" max="85" step="1" value="48"><div class="range-ends"><span>SMOOTH</span><span>FAST</span></div></div>
+    <div class="calibration-footer"><button class="secondary-btn" id="resetCalibration" type="button">↺ Reset defaults</button><span id="calibrationStatus" aria-live="polite">Settings apply immediately</span></div>
+  </dialog>
+  <dialog id="helpDialog" class="help-dialog"><button class="dialog-close" id="closeHelp" aria-label="Close">×</button><div class="dialog-eyebrow">QUICK START / 02</div><h2>Play beyond the <span>ordinary.</span></h2><ol><li><b>Draw:</b> pinch thumb, index and middle fingers on both hands. Hold briefly, pull apart, then release.</li><li><b>Pluck:</b> move an open fingertip quickly across a string.</li><li><b>Retune:</b> pinch near one end of a string and move that hand.</li><li><b>Mouse / touch:</b> drag to draw a string, then swipe across it to play.</li></ol><p>For best tracking, keep your hands visible in soft, even lighting.</p></dialog>
   <video id="cameraFeed" playsinline muted></video>
-  <script type="module" src="/src/app.bundle.js"></script>
+  <script type="module" src="/src/app.js"></script>
 </body>
 </html>
