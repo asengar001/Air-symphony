@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES} from '../public/src/music.js';
+import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES} from './public/src/music.js';
 test('distance calculates two-dimensional distance',()=>assert.equal(distance({x:0,y:0},{x:3,y:4}),5));
 test('segmentCrossing returns the point along the string',()=>assert.equal(segmentCrossing({x:5,y:-5},{x:5,y:5},{x:0,y:0},{x:10,y:0}),.5));
 test('parallel segments do not count as a crossing',()=>assert.equal(segmentCrossing({x:0,y:2},{x:10,y:2},{x:0,y:0},{x:10,y:0}),null));
