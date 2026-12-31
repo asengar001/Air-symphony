@@ -4220,6 +4220,9 @@ function isPinch(landmarks, sensitivity = 36, wasPinched = false) {
   const release = close + 0.1;
   return ratio < (wasPinched ? release : close);
 }
+function shouldCommitStringGesture(startLength, maxLength, minIncrease = 40, minLength = 90) {
+  return Number.isFinite(startLength) && Number.isFinite(maxLength) && maxLength >= minLength && maxLength >= startLength + minIncrease;
+}
 
 // public/src/app.js
 var HAND_MODEL = "/models/hand_landmarker.task";
@@ -4373,9 +4376,9 @@ function releasePull() {
     const pull = state.pull;
     state.pull = null;
     const a2 = pull.maxA || pull.a, b2 = pull.maxB || pull.b;
-    const stretched = (pull.maxLength || distance(a2, b2)) >= Math.max(90, (pull.startLength || 0) + 70);
+    const stretched = shouldCommitStringGesture(pull.startLength || 0, pull.maxLength || distance(a2, b2), 40, 90);
     if (stretched) addString(a2, b2, 90);
-    else $2("stageHint").textContent = "Pinch both hands, stretch them farther apart, then release";
+    else $2("stageHint").textContent = "Stretch both hands farther apart before releasing";
   }
 }
 function playString(s2, point, speed, at2) {
@@ -4428,19 +4431,22 @@ function processHands(landmarks, now, handedness = []) {
       }
     }
   } else if (state.drawGestureActive) {
-    if (held.length === 0) {
-      if (!state.drawReleaseAt) state.drawReleaseAt = now;
-      if (now - state.drawReleaseAt >= 160) {
-        releasePull();
-        state.drawGestureActive = false;
-        state.drawReleaseAt = 0;
+    if (state.pull && state.hands.length === 2) {
+      const a2 = toPoint(state.hands[0].lm[8]), b2 = toPoint(state.hands[1].lm[8]);
+      const currentLength = distance(a2, b2);
+      if (currentLength > (state.pull.maxLength || 0)) {
+        state.pull.maxLength = currentLength;
+        state.pull.maxA = { ...a2 };
+        state.pull.maxB = { ...b2 };
       }
-    } else {
+      state.pull.a = { ...a2 };
+      state.pull.b = { ...b2 };
+    }
+    if (!state.drawReleaseAt) state.drawReleaseAt = now;
+    if (now - state.drawReleaseAt >= 220) {
+      releasePull();
+      state.drawGestureActive = false;
       state.drawReleaseAt = 0;
-      if (state.pull && now - (state.pull.lastBothSeen || now) > 900) {
-        state.pull = null;
-        state.drawGestureActive = false;
-      }
     }
     state.retune = null;
   } else if (held.length === 1) {

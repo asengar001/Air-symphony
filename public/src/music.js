@@ -93,3 +93,8 @@ export function isPinch(landmarks, sensitivity = 36, wasPinched = false) {
   const release = close + 0.10;
   return ratio < (wasPinched ? release : close);
 }
+
+// A two-hand string is committed only after the hands have stretched meaningfully beyond their starting span.
+export function shouldCommitStringGesture(startLength, maxLength, minIncrease = 40, minLength = 90) {
+  return Number.isFinite(startLength) && Number.isFinite(maxLength) && maxLength >= minLength && maxLength >= startLength + minIncrease;
+}

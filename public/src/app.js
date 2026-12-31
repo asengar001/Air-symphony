@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
-import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isLandmarkDrawable, isPinch } from './music.js';
+import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isLandmarkDrawable, isPinch, shouldCommitStringGesture } from './music.js';
 
 const HAND_MODEL = '/models/hand_landmarker.task';
 const WASM_ROOT = '/wasm';
@@ -115,7 +115,7 @@ function addString(a,b,minLength=90){
   $('stageHint').textContent=`${note.name} string created · Flick a finger across it to play`;
   return true;
 }
-function releasePull(){if(state.pull){const pull=state.pull;state.pull=null;const a=pull.maxA||pull.a,b=pull.maxB||pull.b;const stretched=(pull.maxLength||distance(a,b)) >= Math.max(90,(pull.startLength||0)+70);if(stretched)addString(a,b,90);else $('stageHint').textContent='Pinch both hands, stretch them farther apart, then release';}}
+function releasePull(){if(state.pull){const pull=state.pull;state.pull=null;const a=pull.maxA||pull.a,b=pull.maxB||pull.b;const stretched=shouldCommitStringGesture(pull.startLength||0,pull.maxLength||distance(a,b),40,90);if(stretched)addString(a,b,90);else $('stageHint').textContent='Stretch both hands farther apart before releasing';}}
 function playString(s,point,speed,at){
   const now=performance.now(); if(now-s.last<75||now-s.born<180)return;
   s.last=now;s.wave=1;
@@ -145,8 +145,7 @@ function processHands(landmarks,now,handedness=[]){
   }
   const held=state.hands.filter(h=>h.pinched);
   if(held.length===2){
-    // Start/update exactly one two-hand gesture. Both index fingertips define
-    // the string endpoints; keep the widest valid span until both pinches release.
+    // Both pinches are active: update one preview and remember the widest span.
     state.drawGestureActive=true;
     state.drawReleaseAt=0;
     state.retune=null;
@@ -158,23 +157,25 @@ function processHands(landmarks,now,handedness=[]){
       if(currentLength>(state.pull.maxLength||0)){state.pull.maxLength=currentLength;state.pull.maxA={...a};state.pull.maxB={...b};}
     }
   } else if(state.drawGestureActive){
-    // Releasing one hand slightly before the other is normal. Do not cancel the
-    // gesture; wait for both pinches to be released. Brief tracking dropouts are
-    // tolerated by the release debounce.
-    if(held.length===0){
-      if(!state.drawReleaseAt)state.drawReleaseAt=now;
-      if(now-state.drawReleaseAt>=160){
-        releasePull();
-        state.drawGestureActive=false;
-        state.drawReleaseAt=0;
+    // IMPORTANT: keep sampling both visible index fingertips during release.
+    // Pinch state can turn false a frame before the fingers finish opening;
+    // measuring only while pinched loses the widest span and used to discard
+    // the preview without committing a permanent string.
+    if(state.pull && state.hands.length===2){
+      const a=toPoint(state.hands[0].lm[8]),b=toPoint(state.hands[1].lm[8]);
+      const currentLength=distance(a,b);
+      if(currentLength>(state.pull.maxLength||0)){
+        state.pull.maxLength=currentLength;state.pull.maxA={...a};state.pull.maxB={...b};
       }
-    } else {
+      state.pull.a={...a};state.pull.b={...b};
+    }
+    // One hand may release before the other. Start a short release debounce
+    // whenever fewer than two pinches remain; if both pinches return, resume.
+    if(!state.drawReleaseAt)state.drawReleaseAt=now;
+    if(now-state.drawReleaseAt>=220){
+      releasePull();
+      state.drawGestureActive=false;
       state.drawReleaseAt=0;
-      if(state.pull && now-(state.pull.lastBothSeen||now)>900){
-        // One hand has remained pinched for too long without the second hand;
-        // abandon the incomplete gesture rather than creating a false string.
-        state.pull=null;state.drawGestureActive=false;
-      }
     }
     state.retune=null;
   } else if(held.length===1){
