@@ -8,6 +8,9 @@ const $ = id => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
 const video = $('cameraFeed');
+const cameraPreview = $('cameraPreview');
+const cameraOverlay = $('cameraOverlay');
+const cameraOverlayCtx = cameraOverlay.getContext('2d');
 const intro = $('intro');
 const stageWrap = $('stageWrap');
 const synth = new Synth();
@@ -47,24 +50,18 @@ function handPoint(lm){ return toPoint(lm[8]); }
 // alone moves when the fingers open and makes a newly-created string appear to drift.
 function pinchPoint(lm){ return toPoint(midpoint(lm[4],lm[8])); }
 function thumbIsReliable(landmarks){
-  // MediaPipe may estimate an occluded thumb. Prefer its per-landmark
-  // visibility/presence score when available, then reject implausible chains.
+  // Keep this check deliberately permissive: thumb geometry changes a lot
+  // with camera angle and MediaPipe can slightly collapse the thumb chain.
+  // Reject only missing/out-of-frame landmarks or an explicit low score.
   const thumb=landmarks.slice(2,5);
   if(thumb.length!==3) return false;
-  for(const point of thumb){
-    if(!Number.isFinite(point.x)||!Number.isFinite(point.y)) return false;
-    if(point.x < -0.03 || point.x > 1.03 || point.y < -0.03 || point.y > 1.03) return false;
-    const score=point.visibility ?? point.presence;
-    if(Number.isFinite(score) && score < 0.48) return false;
-  }
-  const cmc=landmarks[1], mcp=landmarks[2], ip=landmarks[3], tip=landmarks[4], wrist=landmarks[0];
-  const upper=distance(mcp,ip), lower=distance(ip,tip), base=distance(cmc,mcp);
-  const thumbToWrist=distance(wrist,tip);
-  // A valid thumb should form a continuous, non-collapsed three-segment chain.
-  if(Math.min(base,upper,lower) < 0.006 || Math.max(base,upper,lower) > 0.24) return false;
-  if(upper/lower < 0.22 || upper/lower > 4.5) return false;
-  if(thumbToWrist < 0.055) return false;
-  return true;
+  return thumb.every(point =>
+    Number.isFinite(point.x) && Number.isFinite(point.y) &&
+    point.x >= -0.08 && point.x <= 1.08 &&
+    point.y >= -0.08 && point.y <= 1.08 &&
+    (!Number.isFinite(point.visibility ?? point.presence) ||
+      (point.visibility ?? point.presence) >= 0.25)
+  );
 }
 function pinch(lm, wasPinched=false, thumbValid=true){
   if(!thumbValid) return false;
@@ -140,23 +137,35 @@ function processHands(landmarks,now,handedness=[]){
   }
   const held=state.hands.filter(h=>h.pinched);
   if(held.length===2){
-    // One continuous two-hand pinch/stretch gesture owns exactly one string.
-    // The release grace period below bridges short detection gaps.
+    // Start/continue one two-hand draw. Save the actual thumb/index pinch
+    // centres, never the index fingertips, as the string endpoints.
     state.drawGestureActive=true;
     state.drawReleaseAt=0;
     state.retune=null;
-    const a=pinchPoint(held[0].lm),b=pinchPoint(held[1].lm);
-    if(!state.pull)state.pull={a,b}; else {state.pull.a=a;state.pull.b=b;}
+    const ordered=[...held].sort((a,b)=>a.id.localeCompare(b.id));
+    const a=pinchPoint(ordered[0].lm),b=pinchPoint(ordered[1].lm);
+    if(!state.pull)state.pull={a,b,handIds:ordered.map(hand=>hand.id)};
+    else {
+      state.pull.a=a;state.pull.b=b;
+      state.pull.handIds=ordered.map(hand=>hand.id);
+    }
   } else if(state.drawGestureActive){
-    if(held.length===0){
+    // If only one hand is still pinched, keep updating only its matching
+    // endpoint. The released endpoint remains frozen at its last pinch point.
+    if(held.length===1 && state.pull?.handIds){
+      const hand=held[0],slot=state.pull.handIds.indexOf(hand.id);
+      if(slot===0)state.pull.a=pinchPoint(hand.lm);
+      if(slot===1)state.pull.b=pinchPoint(hand.lm);
+      state.drawReleaseAt=0;
+    } else if(held.length===0){
       if(!state.drawReleaseAt)state.drawReleaseAt=now;
-      if(now-state.drawReleaseAt>=380){
+      // A short grace period absorbs a missed tracking frame, then commits
+      // exactly once after both pinches have been released.
+      if(now-state.drawReleaseAt>=180){
         releasePull();
         state.drawGestureActive=false;
         state.drawReleaseAt=0;
       }
-    } else {
-      state.drawReleaseAt=0;
     }
     state.retune=null;
   } else if(held.length===1){
@@ -203,7 +212,15 @@ function draw(now){
   const w=logicalWidth,h=logicalHeight;
   ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
   ctx.fillStyle='#050711';ctx.fillRect(0,0,w,h);
-  if(state.stream&&state.cameraVisible&&video.readyState>=2){ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.globalAlpha=.48;ctx.drawImage(video,0,0,w,h);ctx.restore();ctx.fillStyle='rgba(4,7,20,.43)';ctx.fillRect(0,0,w,h);}
+  // Keep the performance canvas clean: the live camera is shown in the sidebar preview.
+  cameraPreview.hidden=!(state.stream&&state.cameraVisible);
+  cameraPreview.classList.toggle('has-feed',!!state.stream&&video.readyState>=2);
+  if(!cameraPreview.hidden && video.videoWidth && video.videoHeight){
+    if(cameraOverlay.width!==video.videoWidth || cameraOverlay.height!==video.videoHeight){cameraOverlay.width=video.videoWidth;cameraOverlay.height=video.videoHeight;}
+    cameraOverlayCtx.clearRect(0,0,cameraOverlay.width,cameraOverlay.height);
+    const links=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[17,0]];
+    state.hands.forEach(hand=>{const pts=hand.lm;const color=hand.pinched?'#ffffff':palettes[state.theme][hand.id%palettes[state.theme].length];cameraOverlayCtx.strokeStyle=color;cameraOverlayCtx.fillStyle=color;cameraOverlayCtx.lineWidth=Math.max(2,cameraOverlay.width/480);cameraOverlayCtx.lineCap='round';links.forEach(([a,b])=>{cameraOverlayCtx.beginPath();cameraOverlayCtx.moveTo(pts[a].x*cameraOverlay.width,pts[a].y*cameraOverlay.height);cameraOverlayCtx.lineTo(pts[b].x*cameraOverlay.width,pts[b].y*cameraOverlay.height);cameraOverlayCtx.stroke();});[4,8,12,16,20].forEach(i=>{cameraOverlayCtx.beginPath();cameraOverlayCtx.arc(pts[i].x*cameraOverlay.width,pts[i].y*cameraOverlay.height,Math.max(3,cameraOverlay.width/180),0,Math.PI*2);cameraOverlayCtx.fill();});});
+  }
   const palette=palettes[state.theme];
   state.strings.forEach((s,i)=>{
     const color=palette[i%palette.length];
@@ -285,8 +302,8 @@ document.querySelectorAll('[data-instrument]').forEach(button=>button.addEventLi
   });
   $('stageHint').textContent=`${INSTRUMENTS[instrument].label} selected · ${INSTRUMENTS[instrument].hint}`;
 }));
-$('lookBtn').addEventListener('click',()=>{state.theme=(state.theme+1)%palettes.length;});$('cameraBtn').addEventListener('click',()=>{state.cameraVisible=!state.cameraVisible;});
-$('exitBtn').addEventListener('click',()=>{cancelAnimationFrame(raf);raf=0;state.tracker?.close?.();state.tracker=null;state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;video.srcObject=null;state.hands=[];state.pull=null;state.retune=null;state.previousTips.clear();state.handFilters.clear();state.pinchStates.clear();state.drawGestureActive=false;state.drawReleaseAt=0;state.strings=[];stageWrap.hidden=true;intro.hidden=false;document.body.classList.remove('playing');$('startCamera').disabled=false;setStatus('Ready to play');});
+$('lookBtn').addEventListener('click',()=>{state.theme=(state.theme+1)%palettes.length;});$('cameraBtn').addEventListener('click',()=>{state.cameraVisible=!state.cameraVisible;cameraPreview.hidden=!(state.stream&&state.cameraVisible);});
+$('exitBtn').addEventListener('click',()=>{cancelAnimationFrame(raf);raf=0;state.tracker?.close?.();state.tracker=null;state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;video.srcObject=null;cameraPreview.hidden=true;state.hands=[];state.pull=null;state.retune=null;state.previousTips.clear();state.handFilters.clear();state.pinchStates.clear();state.drawGestureActive=false;state.drawReleaseAt=0;state.strings=[];stageWrap.hidden=true;intro.hidden=false;document.body.classList.remove('playing');$('startCamera').disabled=false;setStatus('Ready to play');});
 $('calibrateBtn').addEventListener('click',()=>{syncCalibrationUI();$('calibrationDialog').showModal();});
 $('pinchSensitivity').addEventListener('input',e=>{state.calibration.pinchSensitivity=Number(e.target.value);saveCalibration();});
 $('trackingSmoothing').addEventListener('input',e=>{state.calibration.smoothing=Number(e.target.value);saveCalibration();});

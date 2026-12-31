@@ -54,17 +54,18 @@
     </section>
 
     <section class="stage-wrap" id="stageWrap" hidden>
-      <div class="studio-heading"><div><div class="eyebrow studio-eyebrow"><span class="eyebrow-line"></span> AIR SYMPHONY / LIVE SESSION</div><h2>Your sound space<span>.</span></h2><p>Move with intention. Let the strings answer.</p></div><div class="session-readout"><span class="readout-label">SESSION STATUS</span><strong><i class="live-dot" id="studioLiveDot"></i><span id="modeLabel">Live performance</span></strong><div class="stage-meta"><span id="handCount">0 hands</span><span class="meta-separator">·</span><span id="fpsLabel">-- FPS</span></div></div></div>
+      <div class="studio-heading"><div class="session-readout"><span class="readout-label">SESSION STATUS</span><strong><i class="live-dot" id="studioLiveDot"></i><span id="modeLabel">Live performance</span></strong><div class="stage-meta"><span id="handCount">0 hands</span><span class="meta-separator">·</span><span id="fpsLabel">-- FPS</span></div></div></div>
       <div class="studio-layout">
         <div class="performance-column">
           <div class="canvas-frame"><div class="canvas-top-overlay"><span><i class="signal-dot"></i> PERFORMANCE CANVAS</span><span class="canvas-coordinate">INTERACTIVE FIELD / 16:09</span></div><canvas id="stage" aria-label="Interactive musical instrument"></canvas><div class="stage-hint" id="stageHint">Pinch with both hands and pull apart to draw your first string</div><div class="canvas-bottom-overlay"><span>✧ AIR STRINGS</span><span>MOVE · SHAPE · PLAY</span></div></div>
           <div class="control-dock">
             <div class="dock-group action-tools"><button class="tool-btn" id="undoBtn" title="Undo last string"><b>↶</b><span>Undo</span></button><button class="tool-btn" id="clearBtn" title="Clear strings"><b>⌫</b><span>Clear</span></button><button class="tool-btn" id="songBtn" title="Load song layout"><b>♫</b><span>Preset</span></button></div>
-            <div class="dock-group secondary-tools"><label class="zone-toggle" for="showZones"><input id="showZones" type="checkbox"><span class="zone-toggle-track" aria-hidden="true"></span><span>Show String Zones</span></label><button class="tool-btn" id="editZonesBtn" title="Customize six string zones"><b>▦</b><span>Edit zones</span></button><button class="tool-btn" id="calibrateBtn" title="Adjust camera hand tracking"><b>☷</b><span>Calibrate</span></button><button class="tool-btn" id="lookBtn" title="Change visual theme"><b>✧</b><span>Visuals</span></button><button class="tool-btn" id="cameraBtn" title="Show or hide camera"><b>◉</b><span>Camera</span></button><button class="exit-btn" id="exitBtn">Exit studio ↗</button></div>
+            <div class="dock-group secondary-tools"><button class="tool-btn" id="calibrateBtn" title="Adjust camera hand tracking"><b>☷</b><span>Calibrate</span></button><button class="tool-btn" id="lookBtn" title="Change visual theme"><b>✧</b><span>Visuals</span></button><button class="tool-btn" id="cameraBtn" title="Show or hide camera"><b>◉</b><span>Camera</span></button><button class="exit-btn" id="exitBtn">Exit studio ↗</button></div>
           </div>
           <p class="mobile-tip">For the widest playing field, rotate your device to landscape.</p>
         </div>
         <aside class="studio-sidebar">
+          <section class="camera-preview-panel" id="cameraPreview" hidden><div class="camera-preview-heading"><span><i class="signal-dot"></i> LIVE CAMERA</span><small>HAND TRACKING</small></div><div class="camera-preview-frame"><video id="cameraFeed" playsinline muted></video><canvas id="cameraOverlay" aria-hidden="true"></canvas><span class="camera-preview-empty">Camera preview</span></div></section>
           <section class="sidebar-panel instrument-panel"><div class="panel-heading"><span class="panel-number">01</span><div><b>INSTRUMENT</b><small>Choose your sound</small></div><span class="panel-live">LIVE</span></div><div class="studio-instruments" role="group" aria-label="Choose instrument">
             <button class="studio-instrument instrument-btn active" data-instrument="piano" aria-pressed="true"><span class="mini-instrument-icon">♬</span><span><b>Piano</b><small>Warm & expressive</small></span><i>✓</i></button>
             <button class="studio-instrument instrument-btn" data-instrument="harp" aria-pressed="false"><span class="mini-instrument-icon">♮</span><span><b>Harp</b><small>Airy & delicate</small></span><i>✓</i></button>
@@ -86,17 +87,7 @@
     <div class="calibration-control"><label class="calibration-label" for="trackingSmoothing"><span><b>Movement response</b><small>Balance smoothness and quick movement</small></span><strong id="trackingSmoothingValue">Balanced</strong></label><input id="trackingSmoothing" class="calibration-range" type="range" min="25" max="85" step="1" value="48"><div class="range-ends"><span>SMOOTH</span><span>FAST</span></div></div>
     <div class="calibration-footer"><button class="secondary-btn" id="resetCalibration" type="button">↺ Reset defaults</button><span id="calibrationStatus" aria-live="polite">Settings apply immediately</span></div>
   </dialog>
-  <dialog id="zonesDialog" class="help-dialog zones-dialog">
-    <button class="dialog-close" id="closeZones" aria-label="Close">×</button>
-    <div class="dialog-eyebrow">STUDIO SETTINGS / STRING MAP</div>
-    <h2>Make the zones <span>yours.</span></h2>
-    <p>Choose a name, musical pitch and colour for each of the six fixed horizontal zones. New strings use the pitch assigned to the zone containing their midpoint. Existing strings keep their current notes.</p>
-    <div id="zoneEditorList" class="zone-editor-list"></div>
-    <div class="calibration-footer zone-editor-footer"><button class="secondary-btn" id="resetZones" type="button">↺ Restore defaults</button><div><button class="secondary-btn" id="cancelZones" type="button">Cancel</button> <button class="primary-btn" id="saveZones" type="button">Apply zones</button></div></div>
-    <span id="zoneEditorStatus" class="zone-editor-status" aria-live="polite">Six placement zones · top to bottom</span>
-  </dialog>
   <dialog id="helpDialog" class="help-dialog"><button class="dialog-close" id="closeHelp" aria-label="Close">×</button><div class="dialog-eyebrow">QUICK START / 02</div><h2>Play beyond the <span>ordinary.</span></h2><ol><li><b>Draw:</b> pinch thumb, index and middle fingers on both hands. Hold briefly, pull apart, then release.</li><li><b>Pluck:</b> move an open fingertip quickly across a string.</li><li><b>Retune:</b> pinch near one end of a string and move that hand.</li><li><b>Mouse / touch:</b> drag to draw a string, then swipe across it to play.</li></ol><p>For best tracking, keep your hands visible in soft, even lighting.</p></dialog>
-  <video id="cameraFeed" playsinline muted></video>
   <script type="module" src="/src/app.bundle.js"></script>
 </body>
 </html>
