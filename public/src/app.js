@@ -95,16 +95,23 @@ function thumbIsReliable(landmarks){
       (point.visibility ?? point.presence) >= 0.25)
   );
 }
+function pinchGap(lm){
+  if(!lm?.[4]||!lm?.[8]||![lm[4].x,lm[4].y,lm[8].x,lm[8].y].every(Number.isFinite))return Infinity;
+  const span=Math.max(distance(lm[0],lm[9]),distance(lm[5],lm[17])*1.4,0.025);
+  return distance(lm[4],lm[8])/span;
+}
 function pinch(lm, wasPinched=false){
   // Use the actual thumb/index pair; do not let the separate thumb-chain
   // quality heuristic veto a valid pinch at an awkward camera angle.
-  if(!lm?.[4]||!lm?.[8]||![lm[4].x,lm[4].y,lm[8].x,lm[8].y].every(Number.isFinite))return false;
-  const span=Math.max(distance(lm[0],lm[9]),distance(lm[5],lm[17])*1.4,0.025);
-  const indexGap=distance(lm[4],lm[8])/span;
+  const indexGap=pinchGap(lm);
   const closeThreshold=Math.min(0.68,Math.max(0.28,state.calibration.pinchSensitivity/100+0.12));
   const releaseThreshold=Math.min(0.82,closeThreshold+0.13);
   return wasPinched ? indexGap<releaseThreshold : indexGap<closeThreshold;
 }
+// The visual ring is deliberately stricter than gesture recognition. This
+// prevents it appearing while the thumb and index finger are merely bent or
+// held apart, without changing string creation/retuning sensitivity.
+function showPinchIndicator(lm){return pinchGap(lm)<0.30;}
 function smoothLandmarks(id, landmarks, now){
   const previous=state.handFilters.get(id);
   if(!previous || previous.points.length!==landmarks.length){
@@ -316,7 +323,7 @@ function draw(now){
     // gesture confidence only; it must not hide a visible thumb landmark.
     [4,8,12,16,20].forEach(tip=>{const p=toPoint(h.lm[tip]);const isThumb=tip===4;ctx.fillStyle=isThumb?'#ffcf70':color;ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=isThumb?16:13;ctx.beginPath();ctx.arc(p.x,p.y,isThumb?5:4,0,Math.PI*2);ctx.fill();});
     ctx.shadowBlur=0;
-    if(h.pinched){const p=pinchPoint(h.lm);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.stroke();}
+    if(showPinchIndicator(h.lm)){const p=pinchPoint(h.lm);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.stroke();}
   });
   if(state.pointer){ctx.fillStyle='#fff';ctx.shadowColor='#a78bfa';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(state.pointer.x,state.pointer.y,5,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
   if(now-state.lastFrame>0){state.fps=.85*state.fps+.15*(1000/(now-state.lastFrame));$('fpsLabel').textContent=`${Math.round(state.fps)} FPS`; }state.lastFrame=now;

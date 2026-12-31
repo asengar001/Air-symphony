@@ -4308,13 +4308,19 @@ function thumbIsReliable(landmarks) {
     (point) => Number.isFinite(point.x) && Number.isFinite(point.y) && point.x >= -0.08 && point.x <= 1.08 && point.y >= -0.08 && point.y <= 1.08 && (!Number.isFinite(point.visibility ?? point.presence) || (point.visibility ?? point.presence) >= 0.25)
   );
 }
-function pinch(lm, wasPinched = false) {
-  if (!lm?.[4] || !lm?.[8] || ![lm[4].x, lm[4].y, lm[8].x, lm[8].y].every(Number.isFinite)) return false;
+function pinchGap(lm) {
+  if (!lm?.[4] || !lm?.[8] || ![lm[4].x, lm[4].y, lm[8].x, lm[8].y].every(Number.isFinite)) return Infinity;
   const span = Math.max(distance(lm[0], lm[9]), distance(lm[5], lm[17]) * 1.4, 0.025);
-  const indexGap = distance(lm[4], lm[8]) / span;
+  return distance(lm[4], lm[8]) / span;
+}
+function pinch(lm, wasPinched = false) {
+  const indexGap = pinchGap(lm);
   const closeThreshold = Math.min(0.68, Math.max(0.28, state.calibration.pinchSensitivity / 100 + 0.12));
   const releaseThreshold = Math.min(0.82, closeThreshold + 0.13);
   return wasPinched ? indexGap < releaseThreshold : indexGap < closeThreshold;
+}
+function showPinchIndicator(lm) {
+  return pinchGap(lm) < 0.3;
 }
 function smoothLandmarks(id, landmarks, now) {
   const previous = state.handFilters.get(id);
@@ -4621,7 +4627,7 @@ function draw(now) {
       ctx.fill();
     });
     ctx.shadowBlur = 0;
-    if (h3.pinched) {
+    if (showPinchIndicator(h3.lm)) {
       const p2 = pinchPoint(h3.lm);
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;
