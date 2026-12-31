@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
-import { distance, distanceToSegment, segmentCrossing, noteForLength, midpoint, NOTES } from './music.js';
+import { distance, distanceToSegment, segmentCrossing, noteForLength, midpoint, NOTES, chromaticNote, defaultZoneNotes, noteForZone } from './music.js';
 
 const HAND_MODEL = '/models/hand_landmarker.task';
 const WASM_ROOT = '/wasm';
@@ -8,14 +8,14 @@ const $ = id => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
 const video = $('cameraFeed');
-const cameraPreview = $('cameraPreview');
-const cameraOverlay = $('cameraOverlay');
-const cameraOverlayCtx = cameraOverlay.getContext('2d');
 const intro = $('intro');
 const stageWrap = $('stageWrap');
 const synth = new Synth();
 const savedCalibration = (()=>{ try { return JSON.parse(localStorage.getItem('airSymphonyCalibration') || '{}'); } catch { return {}; } })();
-const state = { stream:null, tracker:null, running:false, cameraVisible:true, hands:[], strings:[], pull:null, retune:null, pointer:null, previousTips:new Map(), handFilters:new Map(), pinchStates:new Map(), lastVideoTime:-1, lastFrame:0, fps:0, theme:0, mode:'camera', sound:'piano', status:'Ready to play', lastPluck:0, drawGestureActive:false, drawReleaseAt:0, calibration:{ pinchSensitivity:Math.min(55,Math.max(20,Number(savedCalibration.pinchSensitivity)||36)), smoothing:Math.min(85,Math.max(25,Number(savedCalibration.smoothing)||48)) } };
+const savedNoteZones=(()=>{try{return JSON.parse(localStorage.getItem('airSymphonyNoteZones')||'{}');}catch{return {};}})();
+const initialZoneCount=[4,6,8,12].includes(Number(savedNoteZones.count))?Number(savedNoteZones.count):8;
+const initialZoneNotes=Array.isArray(savedNoteZones.notes)&&savedNoteZones.notes.length===initialZoneCount&&savedNoteZones.notes.every(n=>Number.isInteger(n)&&n>=48&&n<=84)?savedNoteZones.notes:defaultZoneNotes(initialZoneCount);
+const state = { stream:null, tracker:null, running:false, cameraVisible:true, hands:[], strings:[], pull:null, retune:null, pointer:null, previousTips:new Map(), handFilters:new Map(), pinchStates:new Map(), lastVideoTime:-1, lastFrame:0, fps:0, theme:0, mode:'camera', sound:'piano', status:'Ready to play', lastPluck:0, drawGestureActive:false, drawReleaseAt:0, drawCandidateAt:0, drawCandidateId:null, lastZoneIndex:-1, zonePulseUntil:0, noteZones:{enabled:Boolean(savedNoteZones.enabled),count:initialZoneCount,notes:initialZoneNotes,opacity:Math.min(.32,Math.max(.06,Number(savedNoteZones.opacity)||.14))}, calibration:{ pinchSensitivity:Math.min(55,Math.max(20,Number(savedCalibration.pinchSensitivity)||36)), smoothing:Math.min(85,Math.max(25,Number(savedCalibration.smoothing)||48)) } };
 const palettes = [ ['#ff9b70','#fa75bd','#aa8bfa','#65d7ff','#7bf0d1'], ['#ff744f','#ffb45e','#ffe6a3'], ['#dbeafe','#ffffff','#a5b4fc'] ];
 let logicalWidth=1280, logicalHeight=720, raf=0;
 
@@ -32,6 +32,38 @@ function saveCalibration(){
   try{localStorage.setItem('airSymphonyCalibration',JSON.stringify(state.calibration));}catch(error){console.warn('Could not save calibration settings:',error);}
   syncCalibrationUI();
   $('calibrationStatus').textContent='Settings saved on this device';
+}
+
+function zoneNoteObjects(){return state.noteZones.notes.map(chromaticNote);}
+function saveNoteZones(){
+  try{localStorage.setItem('airSymphonyNoteZones',JSON.stringify(state.noteZones));}catch(error){console.warn('Could not save note zones:',error);}
+}
+function renderNoteZoneEditor(){
+  const list=$('noteZoneRows');if(!list)return;
+  list.replaceChildren();
+  const choices=Array.from({length:37},(_,i)=>chromaticNote(48+i));
+  state.noteZones.notes.forEach((midi,index)=>{
+    const row=document.createElement('label');row.className='note-zone-row';
+    const title=document.createElement('span');title.className='note-zone-row-title';title.textContent=`ZONE ${String(index+1).padStart(2,'0')}`;
+    const select=document.createElement('select');select.className='note-zone-select';select.setAttribute('aria-label',`Note for zone ${index+1}`);
+    choices.forEach(note=>{const option=document.createElement('option');option.value=String(note.midi);option.textContent=note.name;option.selected=note.midi===midi;select.append(option);});
+    select.addEventListener('change',()=>{state.noteZones.notes[index]=Number(select.value);saveNoteZones();});
+    row.append(title,select);list.append(row);
+  });
+  $('noteZoneEnabled').checked=state.noteZones.enabled;
+  $('noteZoneCount').value=String(state.noteZones.count);
+  $('noteZoneOpacity').value=String(Math.round(state.noteZones.opacity*100));
+  $('noteZoneOpacityValue').textContent=`${Math.round(state.noteZones.opacity*100)}%`;
+}
+function updateNoteZoneCount(count){
+  const allowed=[4,6,8,12];if(!allowed.includes(count))return;
+  state.noteZones.notes=defaultZoneNotes(count);
+  state.noteZones.count=count;saveNoteZones();renderNoteZoneEditor();
+}
+function playZoneAt(point){
+  if(!state.noteZones.enabled||!point)return null;
+  const index=noteForZone(point.y,logicalHeight,state.noteZones.notes);
+  return index===null?null:chromaticNote(index);
 }
 
 function resize(){
@@ -63,15 +95,14 @@ function thumbIsReliable(landmarks){
       (point.visibility ?? point.presence) >= 0.25)
   );
 }
-function pinch(lm, wasPinched=false, thumbValid=true){
-  if(!thumbValid) return false;
-  // Normalize thumb/index distance by palm size so the gesture works at
-  // different camera distances. Use index pinch only; middle-finger distance
-  // was making valid pinches unnecessarily difficult.
+function pinch(lm, wasPinched=false){
+  // Use the actual thumb/index pair; do not let the separate thumb-chain
+  // quality heuristic veto a valid pinch at an awkward camera angle.
+  if(!lm?.[4]||!lm?.[8]||![lm[4].x,lm[4].y,lm[8].x,lm[8].y].every(Number.isFinite))return false;
   const span=Math.max(distance(lm[0],lm[9]),distance(lm[5],lm[17])*1.4,0.025);
   const indexGap=distance(lm[4],lm[8])/span;
-  const closeThreshold=state.calibration.pinchSensitivity/100;
-  const releaseThreshold=closeThreshold+0.12;
+  const closeThreshold=Math.min(0.68,Math.max(0.28,state.calibration.pinchSensitivity/100+0.12));
+  const releaseThreshold=Math.min(0.82,closeThreshold+0.13);
   return wasPinched ? indexGap<releaseThreshold : indexGap<closeThreshold;
 }
 function smoothLandmarks(id, landmarks, now){
@@ -97,11 +128,13 @@ function smoothLandmarks(id, landmarks, now){
 }
 function noteFor(length){return noteForLength(length);}
 function addString(a,b){
-  const len=distance(a,b); if(len<75) return;
+  const len=distance(a,b);
+  if(len<55){$('stageHint').textContent='Move your hands farther apart before releasing to create a string';return false;}
   const note=noteFor(len);
   state.strings.push({id:crypto.randomUUID?.()||String(performance.now()),a:{...a},b:{...b},length:len,note,born:performance.now(),last:-1000,wave:0});
   if(state.strings.length>12) state.strings.shift();
   $('stageHint').textContent=`${note.name} string created · Flick a finger across it to play`;
+  return true;
 }
 function releasePull(){
   if(!state.pull)return;
@@ -115,9 +148,12 @@ function playString(s,point,speed,at){
   const now=performance.now(); if(now-s.last<75||now-s.born<180)return;
   s.last=now;s.wave=1;
   const velocity=Math.max(.12,Math.min(1,(speed-90)/1000));
-  synth.pluck(s.note.freq,velocity,state.sound);
+  const zoneNote=playZoneAt(point);
+  const playedNote=zoneNote||s.note;
+  synth.pluck(playedNote.freq,velocity,state.sound);
   state.lastPluck=now;
-  $('stageHint').textContent=`Playing ${s.note.name} · ${INSTRUMENTS[state.sound].hint}`;
+  if(zoneNote){state.lastZoneIndex=noteForZone(point.y,logicalHeight,state.noteZones.notes);state.zonePulseUntil=now+180;}
+  $('stageHint').textContent=zoneNote?`Playing ${playedNote.name} · Note zone ${state.lastZoneIndex+1}`:`Playing ${playedNote.name} · ${INSTRUMENTS[state.sound].hint}`;
 }
 function processHands(landmarks,now,handedness=[]){
   state.hands=landmarks.map((raw,index)=>{
@@ -126,7 +162,7 @@ function processHands(landmarks,now,handedness=[]){
     const thumbValid=thumbIsReliable(raw);
     const lm=smoothLandmarks(id,raw,now);
     const wasPinched=state.pinchStates.get(id)||false;
-    const pinched=pinch(lm,wasPinched,thumbValid);
+    const pinched=pinch(lm,wasPinched);
     state.pinchStates.set(id,pinched);
     return {lm,id,pinched,thumbValid};
   });
@@ -137,21 +173,30 @@ function processHands(landmarks,now,handedness=[]){
   }
   const held=state.hands.filter(h=>h.pinched);
   if(held.length===2){
-    // Start/continue one two-hand draw. Save the actual thumb/index pinch
-    // centres, never the index fingertips, as the string endpoints.
+    // Pair pinches even when MediaPipe detects the two hands on different
+    // frames. Both endpoints are the thumb/index pinch centres.
     state.drawGestureActive=true;
+    $('stageHint').textContent='Both pinches detected · Pull your hands apart, then release';
+    state.drawCandidateAt=0;
+    state.drawCandidateId=null;
     state.drawReleaseAt=0;
     state.retune=null;
     const ordered=[...held].sort((a,b)=>a.id.localeCompare(b.id));
     const a=pinchPoint(ordered[0].lm),b=pinchPoint(ordered[1].lm);
     if(!state.pull)state.pull={a,b,handIds:ordered.map(hand=>hand.id)};
     else {
-      state.pull.a=a;state.pull.b=b;
-      state.pull.handIds=ordered.map(hand=>hand.id);
+      const previousIds=state.pull.handIds||[];
+      const nextIds=ordered.map(hand=>hand.id);
+      // Keep endpoints associated with the same detected hand if MediaPipe
+      // changes the order of its result array between frames.
+      const points=new Map([[ordered[0].id,a],[ordered[1].id,b]]);
+      if(previousIds[0]&&points.has(previousIds[0]))state.pull.a=points.get(previousIds[0]);else state.pull.a=a;
+      if(previousIds[1]&&points.has(previousIds[1]))state.pull.b=points.get(previousIds[1]);else state.pull.b=b;
+      state.pull.handIds=nextIds;
     }
   } else if(state.drawGestureActive){
-    // If only one hand is still pinched, keep updating only its matching
-    // endpoint. The released endpoint remains frozen at its last pinch point.
+    // While drawing, a released hand's endpoint freezes. The remaining held
+    // hand may still adjust its own endpoint until it also releases.
     if(held.length===1 && state.pull?.handIds){
       const hand=held[0],slot=state.pull.handIds.indexOf(hand.id);
       if(slot===0)state.pull.a=pinchPoint(hand.lm);
@@ -159,35 +204,52 @@ function processHands(landmarks,now,handedness=[]){
       state.drawReleaseAt=0;
     } else if(held.length===0){
       if(!state.drawReleaseAt)state.drawReleaseAt=now;
-      // A short grace period absorbs a missed tracking frame, then commits
-      // exactly once after both pinches have been released.
-      if(now-state.drawReleaseAt>=180){
+      // Allow a little longer for a dropped camera frame before committing.
+      if(now-state.drawReleaseAt>=260){
         releasePull();
         state.drawGestureActive=false;
         state.drawReleaseAt=0;
+        state.drawCandidateAt=0;
+        state.drawCandidateId=null;
       }
     }
     state.retune=null;
   } else if(held.length===1){
-    const p=toPoint(held[0].lm[8]);
-    if(!state.retune){
-      let closest=null,nearest=92;
-      for(const string of state.strings)for(const end of ['a','b']){const d=distance(p,string[end]);if(d<nearest){nearest=d;closest={string,end};}}
-      if(closest)state.retune=closest;
+    const hand=held[0];
+    // Give the second hand 700ms to register its pinch before interpreting a
+    // single-hand pinch as endpoint retuning. This avoids consuming the first
+    // pinch of a two-hand string gesture as a retune action.
+    if(state.drawCandidateId!==hand.id){
+      state.drawCandidateId=hand.id;
+      state.drawCandidateAt=now;
+      state.retune=null;
     }
-    if(state.retune){
-      const {string,end}=state.retune, fixed=string[end==='a'?'b':'a'];
-      string[end]=p;string.length=distance(fixed,p);string.note=noteFor(string.length);
+    if(now-state.drawCandidateAt<700){
+      state.retune=null;
+      $('stageHint').textContent='One pinch detected · Pinch with your other hand to create a string';
+    } else {
+      const p=toPoint(hand.lm[8]);
+      if(!state.retune){
+        let closest=null,nearest=92;
+        for(const string of state.strings)for(const end of ['a','b']){const d=distance(p,string[end]);if(d<nearest){nearest=d;closest={string,end};}}
+        if(closest)state.retune=closest;
+      }
+      if(state.retune){
+        const {string,end}=state.retune, fixed=string[end==='a'?'b':'a'];
+        string[end]=p;string.length=distance(fixed,p);string.note=noteFor(string.length);
+      }
     }
   } else {
+    state.drawCandidateAt=0;
+    state.drawCandidateId=null;
     state.retune=null;
   }
   // A finger crossing a string creates a pluck. Use real elapsed time between
   // detections (not an assumed 16 ms) so variable camera FPS behaves smoothly.
   state.hands.forEach(h=>{
-    const tipKeys=[8,12,16,20].map(tip=>`${h.id}:${tip}`);
+    const tipKeys=[4,8,12,16,20].map(tip=>`${h.id}:${tip}`);
     if(h.pinched){tipKeys.forEach(key=>state.previousTips.delete(key));return;}
-    [8,12,16,20].forEach(tip=>{
+    [4,8,12,16,20].forEach(tip=>{
       const key=`${h.id}:${tip}`,p=toPoint(h.lm[tip]),prev=state.previousTips.get(key);
       if(prev){
         const moved=distance(prev.point,p),elapsed=Math.max(1,now-prev.time),speed=moved*1000/elapsed;
@@ -208,19 +270,34 @@ function drawGlowLine(a,b,color,width=2,alpha=1){
   for(const [w,o] of [[24,.07],[12,.13],[5,.35]]){ctx.strokeStyle=color;ctx.globalAlpha=alpha*o;ctx.lineWidth=w+width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
   ctx.globalAlpha=alpha;ctx.strokeStyle='#fff';ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
 }
+function drawNoteZones(now){
+  if(!state.noteZones.enabled)return;
+  const notes=zoneNoteObjects(),count=notes.length,rowHeight=logicalHeight/count;
+  const colors=['#a78bfa','#60a5fa','#5eead4','#fbbf24','#fb923c','#f472b6','#818cf8','#34d399','#f9a8d4','#93c5fd','#c4b5fd','#67e8f9'];
+  ctx.save();
+  notes.forEach((note,index)=>{
+    const y=index*rowHeight,color=colors[index%colors.length];
+    const pulse=index===state.lastZoneIndex&&now<state.zonePulseUntil;
+    ctx.fillStyle=color;ctx.globalAlpha=state.noteZones.opacity+(pulse ? 0.12 : 0);ctx.fillRect(0,y,logicalWidth,rowHeight);
+    ctx.globalAlpha=pulse ? 0.95 : 0.42;ctx.strokeStyle=color;ctx.lineWidth=pulse?2:1;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(logicalWidth,y);ctx.stroke();
+    ctx.globalAlpha=pulse?1:.82;ctx.fillStyle='#f5f4ff';ctx.font='600 15px "Space Grotesk"';ctx.shadowColor=color;ctx.shadowBlur=pulse?12:5;ctx.fillText(note.name,22,y+Math.min(rowHeight-8,25));ctx.shadowBlur=0;
+  });
+  ctx.globalAlpha=1;ctx.restore();
+}
 function draw(now){
   const w=logicalWidth,h=logicalHeight;
   ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+  // The camera is the performance surface. Render the same mirrored video
+  // frame that MediaPipe analyses, then draw strings and all five fingertips
+  // in this exact coordinate space so the preview and playing field cannot drift.
   ctx.fillStyle='#050711';ctx.fillRect(0,0,w,h);
-  // Keep the performance canvas clean: the live camera is shown in the sidebar preview.
-  cameraPreview.hidden=!(state.stream&&state.cameraVisible);
-  cameraPreview.classList.toggle('has-feed',!!state.stream&&video.readyState>=2);
-  if(!cameraPreview.hidden && video.videoWidth && video.videoHeight){
-    if(cameraOverlay.width!==video.videoWidth || cameraOverlay.height!==video.videoHeight){cameraOverlay.width=video.videoWidth;cameraOverlay.height=video.videoHeight;}
-    cameraOverlayCtx.clearRect(0,0,cameraOverlay.width,cameraOverlay.height);
-    const links=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[17,0]];
-    state.hands.forEach(hand=>{const pts=hand.lm;const color=hand.pinched?'#ffffff':palettes[state.theme][hand.id%palettes[state.theme].length];cameraOverlayCtx.strokeStyle=color;cameraOverlayCtx.fillStyle=color;cameraOverlayCtx.lineWidth=Math.max(2,cameraOverlay.width/480);cameraOverlayCtx.lineCap='round';links.forEach(([a,b])=>{cameraOverlayCtx.beginPath();cameraOverlayCtx.moveTo(pts[a].x*cameraOverlay.width,pts[a].y*cameraOverlay.height);cameraOverlayCtx.lineTo(pts[b].x*cameraOverlay.width,pts[b].y*cameraOverlay.height);cameraOverlayCtx.stroke();});[4,8,12,16,20].forEach(i=>{cameraOverlayCtx.beginPath();cameraOverlayCtx.arc(pts[i].x*cameraOverlay.width,pts[i].y*cameraOverlay.height,Math.max(3,cameraOverlay.width/180),0,Math.PI*2);cameraOverlayCtx.fill();});});
+  if(state.stream && state.cameraVisible && video.readyState>=2 && video.videoWidth){
+    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
+    ctx.drawImage(video,0,0,w,h);
+    ctx.restore();
+    ctx.fillStyle='rgba(5,7,17,.18)';ctx.fillRect(0,0,w,h);
   }
+  drawNoteZones(now);
   const palette=palettes[state.theme];
   state.strings.forEach((s,i)=>{
     const color=palette[i%palette.length];
@@ -235,9 +312,9 @@ function draw(now){
   if(state.pull){drawGlowLine(state.pull.a,state.pull.b,'#a78bfa',2,1);[state.pull.a,state.pull.b].forEach(p=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();});}
   state.hands.forEach(h=>{
     const color=h.pinched?'#fff':palette[h.id%palette.length];
-    // Draw the thumb marker only when its landmark chain passed validation.
-    [8,12,16,20].forEach(tip=>{const p=toPoint(h.lm[tip]);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=13;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();});
-    if(h.thumbValid){const p=toPoint(h.lm[4]);ctx.fillStyle='#ffcf70';ctx.shadowColor='#ffcf70';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();}
+    // Always render all five fingertip markers. Thumb validation is used for
+    // gesture confidence only; it must not hide a visible thumb landmark.
+    [4,8,12,16,20].forEach(tip=>{const p=toPoint(h.lm[tip]);const isThumb=tip===4;ctx.fillStyle=isThumb?'#ffcf70':color;ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=isThumb?16:13;ctx.beginPath();ctx.arc(p.x,p.y,isThumb?5:4,0,Math.PI*2);ctx.fill();});
     ctx.shadowBlur=0;
     if(h.pinched){const p=pinchPoint(h.lm);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.stroke();}
   });
@@ -302,8 +379,16 @@ document.querySelectorAll('[data-instrument]').forEach(button=>button.addEventLi
   });
   $('stageHint').textContent=`${INSTRUMENTS[instrument].label} selected · ${INSTRUMENTS[instrument].hint}`;
 }));
-$('lookBtn').addEventListener('click',()=>{state.theme=(state.theme+1)%palettes.length;});$('cameraBtn').addEventListener('click',()=>{state.cameraVisible=!state.cameraVisible;cameraPreview.hidden=!(state.stream&&state.cameraVisible);});
-$('exitBtn').addEventListener('click',()=>{cancelAnimationFrame(raf);raf=0;state.tracker?.close?.();state.tracker=null;state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;video.srcObject=null;cameraPreview.hidden=true;state.hands=[];state.pull=null;state.retune=null;state.previousTips.clear();state.handFilters.clear();state.pinchStates.clear();state.drawGestureActive=false;state.drawReleaseAt=0;state.strings=[];stageWrap.hidden=true;intro.hidden=false;document.body.classList.remove('playing');$('startCamera').disabled=false;setStatus('Ready to play');});
+$('lookBtn').addEventListener('click',()=>{state.theme=(state.theme+1)%palettes.length;});$('cameraBtn').addEventListener('click',()=>{state.cameraVisible=!state.cameraVisible;});
+$('exitBtn').addEventListener('click',()=>{cancelAnimationFrame(raf);raf=0;state.tracker?.close?.();state.tracker=null;state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;video.srcObject=null;state.hands=[];state.pull=null;state.retune=null;state.previousTips.clear();state.handFilters.clear();state.pinchStates.clear();state.drawGestureActive=false;state.drawReleaseAt=0;state.strings=[];stageWrap.hidden=true;intro.hidden=false;document.body.classList.remove('playing');$('startCamera').disabled=false;setStatus('Ready to play');});
+$('noteZonesBtn').addEventListener('click',()=>{renderNoteZoneEditor();$('noteZonesDialog').showModal();});
+$('noteZoneEnabled').addEventListener('change',e=>{state.noteZones.enabled=e.target.checked;saveNoteZones();});
+$('noteZoneCount').addEventListener('change',e=>updateNoteZoneCount(Number(e.target.value)));
+$('noteZoneOpacity').addEventListener('input',e=>{state.noteZones.opacity=Number(e.target.value)/100;$('noteZoneOpacityValue').textContent=`${e.target.value}%`;saveNoteZones();});
+$('resetNoteZones').addEventListener('click',()=>{state.noteZones={enabled:false,count:8,notes:defaultZoneNotes(8),opacity:.14};saveNoteZones();renderNoteZoneEditor();});
+$('closeNoteZones').addEventListener('click',()=>$('noteZonesDialog').close());
+$('noteZonesDialog').addEventListener('click',e=>{if(e.target===$('noteZonesDialog'))$('noteZonesDialog').close();});
+renderNoteZoneEditor();
 $('calibrateBtn').addEventListener('click',()=>{syncCalibrationUI();$('calibrationDialog').showModal();});
 $('pinchSensitivity').addEventListener('input',e=>{state.calibration.pinchSensitivity=Number(e.target.value);saveCalibration();});
 $('trackingSmoothing').addEventListener('input',e=>{state.calibration.smoothing=Number(e.target.value);saveCalibration();});
