@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES,STRING_ZONES,zoneForY,isThumbLandmarkReliable,isThumbMarkerUsable,isPinch,pinchRatio} from '../public/src/music.js';
+import {distance,distanceToSegment,segmentCrossing,noteForLength,NOTES,STRING_ZONES,zoneForY,isThumbLandmarkReliable,isPinch,pinchRatio} from '../public/src/music.js';
 test('distance calculates two-dimensional distance',()=>assert.equal(distance({x:0,y:0},{x:3,y:4}),5));
 test('segmentCrossing returns the point along the string',()=>assert.equal(segmentCrossing({x:5,y:-5},{x:5,y:5},{x:0,y:0},{x:10,y:0}),.5));
 test('parallel segments do not count as a crossing',()=>assert.equal(segmentCrossing({x:0,y:2},{x:10,y:2},{x:0,y:0},{x:10,y:0}),null));
@@ -34,25 +34,21 @@ test('pinch is recognised relative to palm size', () => {
   const hand = sampleHand({ thumbMcp:{x:.31,y:.55}, thumbIp:{x:.34,y:.43}, thumbTip:{x:.37,y:.25} });
   hand[4] = { x: hand[8].x + .015, y: hand[8].y + .01, z: 0 };
   assert.ok(pinchRatio(hand) < .16 + (36-20)/35*.18);
-  assert.equal(isPinch(hand, 36, false, true), true);
+  assert.equal(isPinch(hand, 36, false), true);
 });
 test('open thumb and index do not count as a pinch', () => assert.equal(isPinch(sampleHand(), 36, false, true), false));
-test('invalid thumb cannot trigger a pinch', () => {
+test('pinch detection is independent of the conservative thumb-marker gate', () => {
   const hand = sampleHand();
-  hand[4] = { x: hand[8].x, y: hand[8].y, z: 0 };
-  assert.equal(isPinch(hand, 36, false, false), false);
+  hand[4] = { x: hand[8].x + .01, y: hand[8].y + .01, z: 0 };
+  assert.equal(isPinch(hand, 36, false), true);
 });
-
-test('thumb marker remains visible when strict pinch validation rejects a plausible tip', () => {
-  const hand = sampleHand({ thumbMcp:{x:.42,y:.63}, thumbIp:{x:.47,y:.61}, thumbTip:{x:.51,y:.58} });
-  assert.equal(isThumbLandmarkReliable(hand), false);
-  assert.equal(isThumbMarkerUsable(hand), true);
+test('pinch hysteresis keeps a held pinch active through small movement', () => {
+  const hand = sampleHand();
+  hand[4] = { x: hand[8].x + .14, y: hand[8].y, z: 0 };
+  assert.equal(isPinch(hand, 36, true), true);
+  assert.equal(isPinch(hand, 36, false), false);
 });
-test('thumb marker rejects missing or out-of-frame landmark coordinates', () => {
-  const missing = sampleHand();
-  missing[4] = { x: NaN, y: 0.4 };
-  assert.equal(isThumbMarkerUsable(missing), false);
-  const outside = sampleHand();
-  outside[4] = { x: 1.4, y: 0.4 };
-  assert.equal(isThumbMarkerUsable(outside), false);
+test('missing pinch landmarks safely return false', () => {
+  const hand = sampleHand(); hand[4] = { x: NaN, y: .2 };
+  assert.equal(isPinch(hand), false);
 });

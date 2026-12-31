@@ -56,40 +56,28 @@ export function isThumbLandmarkReliable(landmarks) {
   return !inside || nearIndexTip;
 }
 
-
-// Marker visibility is deliberately less strict than pinch eligibility.
-// MediaPipe returns estimated landmarks even when a finger is partly occluded,
-// so require a finite in-frame tip and a plausible thumb segment, but do not
-// hide the visual marker merely because the stricter pinch geometry fails.
-export function isThumbMarkerUsable(landmarks) {
-  if (!Array.isArray(landmarks) || landmarks.length < 21) return false;
-  const ids = [0, 1, 2, 3, 4, 5, 9, 17];
-  for (const id of ids) {
-    const p = landmarks[id];
-    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
-    if (p.x < -0.03 || p.x > 1.03 || p.y < -0.03 || p.y > 1.03) return false;
-  }
-  const palmScale = distance(landmarks[0], landmarks[9]);
-  if (palmScale < 0.015) return false;
-  const finalSegment = distance(landmarks[3], landmarks[4]);
-  const thumbReach = distance(landmarks[0], landmarks[4]);
-  return finalSegment > palmScale * 0.015 &&
-    finalSegment < palmScale * 1.8 &&
-    thumbReach > palmScale * 0.08 &&
-    thumbReach < palmScale * 2.2;
-}
-
 export function pinchRatio(landmarks) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
   const palmScale = Math.max(distance(landmarks[0], landmarks[9]), distance(landmarks[5], landmarks[17]) * 1.15, 0.02);
   return distance(landmarks[4], landmarks[8]) / palmScale;
 }
 
-export function isPinch(landmarks, sensitivity = 36, wasPinched = false, thumbValid = true) {
-  if (!thumbValid) return false;
+export function isPinch(landmarks, sensitivity = 36, wasPinched = false) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return false;
+  // Require usable coordinates for the four landmarks that define a pinch.
+  // Do not gate this on the separate thumb-marker heuristic: it is deliberately
+  // conservative for drawing and can reject valid side-on thumb poses.
+  for (const id of [0, 5, 8, 9, 17, 4]) {
+    const p = landmarks[id];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+    if (p.x < -0.15 || p.x > 1.15 || p.y < -0.15 || p.y > 1.15) return false;
+  }
   const ratio = pinchRatio(landmarks);
-  // Sensitivity is intentionally mapped to a moderate palm-relative range;
-  // hysteresis prevents flicker as the thumb and index approach/release.
-  const close = 0.16 + (Math.max(20, Math.min(55, sensitivity)) - 20) / 35 * 0.18;
-  return ratio < (wasPinched ? close + 0.09 : close);
+  if (!Number.isFinite(ratio)) return false;
+  // Palm-relative thresholds work across hand sizes and camera distance.
+  // Sensitivity raises the close threshold; hysteresis keeps a held pinch stable.
+  const level = (Math.max(20, Math.min(55, Number(sensitivity) || 36)) - 20) / 35;
+  const close = 0.24 + level * 0.14;
+  const release = close + 0.10;
+  return ratio < (wasPinched ? release : close);
 }

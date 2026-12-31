@@ -4156,6 +4156,65 @@ function distanceToSegment(p2, a2, b2) {
   const dx = b2.x - a2.x, dy = b2.y - a2.y, u2 = Math.max(0, Math.min(1, ((p2.x - a2.x) * dx + (p2.y - a2.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(p2.x - a2.x - u2 * dx, p2.y - a2.y - u2 * dy);
 }
+var STRING_ZONES = [
+  { id: 1, name: "Zone 1", note: "E5", freq: 659.255, color: "#a855f7" },
+  { id: 2, name: "Zone 2", note: "B4", freq: 493.883, color: "#3b82f6" },
+  { id: 3, name: "Zone 3", note: "G4", freq: 391.995, color: "#14b8a6" },
+  { id: 4, name: "Zone 4", note: "D4", freq: 293.665, color: "#eab308" },
+  { id: 5, name: "Zone 5", note: "A3", freq: 220, color: "#f97316" },
+  { id: 6, name: "Zone 6", note: "E3", freq: 164.814, color: "#ef4444" }
+];
+function zoneForY(y2, height) {
+  const safeHeight = Math.max(1, Number(height) || 1);
+  const normalized = Math.max(0, Math.min(0.999999, (Number(y2) || 0) / safeHeight));
+  return Math.min(5, Math.floor(normalized * STRING_ZONES.length));
+}
+function isThumbLandmarkReliable(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return false;
+  const ids = [0, 1, 2, 3, 4, 5, 9, 13, 17];
+  for (const id of ids) {
+    const p2 = landmarks[id];
+    if (!p2 || !Number.isFinite(p2.x) || !Number.isFinite(p2.y)) return false;
+    if (p2.x < -0.08 || p2.x > 1.08 || p2.y < -0.08 || p2.y > 1.08) return false;
+    const confidence = p2.visibility ?? p2.presence;
+    if (Number.isFinite(confidence) && confidence < 0.35) return false;
+  }
+  const palmScale = distance(landmarks[0], landmarks[9]);
+  if (palmScale < 0.025) return false;
+  const chain = [distance(landmarks[1], landmarks[2]), distance(landmarks[2], landmarks[3]), distance(landmarks[3], landmarks[4])];
+  if (chain.some((length) => length < palmScale * 0.035 || length > palmScale * 1.4)) return false;
+  if (chain.reduce((sum, length) => sum + length, 0) < palmScale * 0.25) return false;
+  if (distance(landmarks[0], landmarks[4]) < palmScale * 0.16) return false;
+  const tip = landmarks[4];
+  const polygon = [landmarks[0], landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
+  let inside = false;
+  for (let i2 = 0, j2 = polygon.length - 1; i2 < polygon.length; j2 = i2++) {
+    const a2 = polygon[i2], b2 = polygon[j2];
+    const crosses = a2.y > tip.y !== b2.y > tip.y && tip.x < (b2.x - a2.x) * (tip.y - a2.y) / (b2.y - a2.y || 1e-9) + a2.x;
+    if (crosses) inside = !inside;
+  }
+  const nearIndexTip = distance(tip, landmarks[8]) < palmScale * 0.42;
+  return !inside || nearIndexTip;
+}
+function pinchRatio(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
+  const palmScale = Math.max(distance(landmarks[0], landmarks[9]), distance(landmarks[5], landmarks[17]) * 1.15, 0.02);
+  return distance(landmarks[4], landmarks[8]) / palmScale;
+}
+function isPinch(landmarks, sensitivity = 36, wasPinched = false) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return false;
+  for (const id of [0, 5, 8, 9, 17, 4]) {
+    const p2 = landmarks[id];
+    if (!p2 || !Number.isFinite(p2.x) || !Number.isFinite(p2.y)) return false;
+    if (p2.x < -0.15 || p2.x > 1.15 || p2.y < -0.15 || p2.y > 1.15) return false;
+  }
+  const ratio = pinchRatio(landmarks);
+  if (!Number.isFinite(ratio)) return false;
+  const level = (Math.max(20, Math.min(55, Number(sensitivity) || 36)) - 20) / 35;
+  const close = 0.24 + level * 0.14;
+  const release = close + 0.1;
+  return ratio < (wasPinched ? release : close);
+}
 
 // public/src/app.js
 var HAND_MODEL = "/models/hand_landmarker.task";
@@ -4169,12 +4228,35 @@ var stageWrap = $2("stageWrap");
 var synth = new Synth();
 var savedCalibration = (() => {
   try {
-    return JSON.parse(localStorage.getItem("airSymphonyCalibration") || "{}");
+    const value = JSON.parse(localStorage.getItem("airSymphonyCalibration") || "{}");
+    return value && typeof value === "object" ? value : {};
   } catch {
     return {};
   }
 })();
-var state = { stream: null, tracker: null, running: false, cameraVisible: true, hands: [], strings: [], pull: null, retune: null, pointer: null, previousTips: /* @__PURE__ */ new Map(), handFilters: /* @__PURE__ */ new Map(), pinchStates: /* @__PURE__ */ new Map(), lastVideoTime: -1, lastFrame: 0, fps: 0, theme: 0, mode: "camera", sound: "piano", status: "Ready to play", lastPluck: 0, drawGestureActive: false, drawReleaseAt: 0, calibration: { pinchSensitivity: Math.min(55, Math.max(20, Number(savedCalibration.pinchSensitivity) || 36)), smoothing: Math.min(85, Math.max(25, Number(savedCalibration.smoothing) || 48)) } };
+var savedShowZones = (() => {
+  try {
+    return localStorage.getItem("airSymphonyShowZones") === "true";
+  } catch {
+    return false;
+  }
+})();
+var DEFAULT_ZONES = STRING_ZONES.map((zone) => ({ ...zone }));
+function loadZoneSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("airSymphonyZones") || "null");
+    if (!Array.isArray(saved) || saved.length !== 6) return DEFAULT_ZONES.map((zone) => ({ ...zone }));
+    return saved.map((zone, index) => {
+      const note = NOTES.find((item) => item.name === zone?.note) || DEFAULT_ZONES[index];
+      const color = /^#[0-9a-f]{6}$/i.test(zone?.color || "") ? zone.color : DEFAULT_ZONES[index].color;
+      const name = typeof zone?.name === "string" ? zone.name.trim().slice(0, 20) : "";
+      return { id: index + 1, name: name || `Zone ${index + 1}`, note: note.name, freq: note.freq, color };
+    });
+  } catch {
+    return DEFAULT_ZONES.map((zone) => ({ ...zone }));
+  }
+}
+var state = { zones: loadZoneSettings(), showZones: savedShowZones, stream: null, tracker: null, cameraVisible: true, hands: [], strings: [], pull: null, retune: null, pointer: null, previousTips: /* @__PURE__ */ new Map(), handFilters: /* @__PURE__ */ new Map(), pinchStates: /* @__PURE__ */ new Map(), lastVideoTime: -1, lastFrame: 0, fps: 0, theme: 0, mode: "camera", sound: "piano", drawGestureActive: false, drawReleaseAt: 0, calibration: { pinchSensitivity: Math.min(55, Math.max(20, Number(savedCalibration.pinchSensitivity) || 36)), smoothing: Math.min(85, Math.max(25, Number(savedCalibration.smoothing) || 48)) } };
 var palettes = [["#ff9b70", "#fa75bd", "#aa8bfa", "#65d7ff", "#7bf0d1"], ["#ff744f", "#ffb45e", "#ffe6a3"], ["#dbeafe", "#ffffff", "#a5b4fc"]];
 var logicalWidth = 1280;
 var logicalHeight = 720;
@@ -4182,6 +4264,36 @@ var raf = 0;
 function setStatus(message, active = false) {
   $2("statusText").textContent = message;
   $2("liveDot").classList.toggle("on", active);
+  const studioDot = $2("studioLiveDot");
+  if (studioDot) studioDot.classList.toggle("on", active);
+}
+function renderZoneEditor(zones = state.zones) {
+  const list = $2("zoneEditorList");
+  if (!list) return;
+  const noteOptions = NOTES.map((n2) => `<option value="${n2.name}">${n2.name}</option>`).join("");
+  list.innerHTML = zones.map((zone, index) => `<div class="zone-editor-row" data-zone-index="${index}"><span class="zone-editor-number" style="--zone-color:${zone.color}">0${index + 1}</span><label><span>Zone name</span><input class="zone-name-input" maxlength="20" value="${String(zone.name).replace(/[&<>"]/g, (c2) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c2])}" aria-label="Zone ${index + 1} name"></label><label><span>Musical pitch</span><select class="zone-note-select" aria-label="Zone ${index + 1} pitch">${noteOptions}</select></label><label class="zone-color-label"><span>Colour</span><input class="zone-color-input" type="color" value="${zone.color}" aria-label="Zone ${index + 1} colour"></label></div>`).join("");
+  zones.forEach((zone, index) => {
+    const row = list.querySelector(`[data-zone-index="${index}"]`);
+    row.querySelector(".zone-note-select").value = zone.note;
+  });
+}
+function readZoneEditor() {
+  return [...$2("zoneEditorList").querySelectorAll(".zone-editor-row")].map((row, index) => {
+    const selected = NOTES.find((n2) => n2.name === row.querySelector(".zone-note-select").value) || DEFAULT_ZONES[index];
+    const name = row.querySelector(".zone-name-input").value.trim() || `Zone ${index + 1}`;
+    return { id: index + 1, name, note: selected.name, freq: selected.freq, color: row.querySelector(".zone-color-input").value };
+  });
+}
+function saveZones() {
+  state.zones = readZoneEditor();
+  try {
+    localStorage.setItem("airSymphonyZones", JSON.stringify(state.zones));
+  } catch (error) {
+    console.warn("Could not save zone settings:", error);
+  }
+  $2("zoneEditorStatus").textContent = "Custom zone map saved on this device";
+  $2("stageHint").textContent = "Custom string zones applied \xB7 New strings use your selected pitches";
+  $2("zonesDialog").close();
 }
 function syncCalibrationUI() {
   const pinch2 = $2("pinchSensitivity"), smooth = $2("trackingSmoothing");
@@ -4215,13 +4327,8 @@ function resize() {
 function toPoint(p2) {
   return { x: (1 - p2.x) * logicalWidth, y: p2.y * logicalHeight };
 }
-function pinch(lm, wasPinched = false) {
-  const span = Math.max(distance(lm[0], lm[9]), distance(lm[5], lm[17]) * 1.4, 0.025);
-  const indexGap = distance(lm[4], lm[8]) / span;
-  const middleGap = distance(lm[4], lm[12]) / span;
-  const closeThreshold = state.calibration.pinchSensitivity / 100;
-  const releaseThreshold = closeThreshold + 0.12;
-  return wasPinched ? indexGap < releaseThreshold && middleGap < releaseThreshold + 0.18 : indexGap < closeThreshold && middleGap < closeThreshold + 0.26;
+function pinch(landmarks, wasPinched = false) {
+  return isPinch(landmarks, state.calibration.pinchSensitivity, wasPinched);
 }
 function smoothLandmarks(id, landmarks, now) {
   const previous = state.handFilters.get(id);
@@ -4245,18 +4352,25 @@ function smoothLandmarks(id, landmarks, now) {
 function noteFor(length) {
   return noteForLength(length);
 }
-function addString(a2, b2) {
+function addString(a2, b2, minLength = 90) {
   const len = distance(a2, b2);
-  if (len < 75) return;
-  const note = noteFor(len);
-  state.strings.push({ id: crypto.randomUUID?.() || String(performance.now()), a: { ...a2 }, b: { ...b2 }, length: len, note, born: performance.now(), last: -1e3, wave: 0 });
+  if (len < minLength) return false;
+  const zoneIndex = zoneForY((a2.y + b2.y) / 2, logicalHeight);
+  const zone = state.zones[zoneIndex];
+  const note = { name: zone.note, freq: zone.freq, index: zoneIndex };
+  state.strings.push({ id: crypto.randomUUID?.() || String(performance.now()), a: { ...a2 }, b: { ...b2 }, length: len, note, zoneIndex, born: performance.now(), last: -1e3, wave: 0 });
   if (state.strings.length > 12) state.strings.shift();
   $2("stageHint").textContent = `${note.name} string created \xB7 Flick a finger across it to play`;
+  return true;
 }
 function releasePull() {
   if (state.pull) {
-    addString(state.pull.a, state.pull.b);
+    const pull = state.pull;
     state.pull = null;
+    const a2 = pull.maxA || pull.a, b2 = pull.maxB || pull.b;
+    const stretched = (pull.maxLength || distance(a2, b2)) >= Math.max(90, (pull.startLength || 0) + 70);
+    if (stretched) addString(a2, b2, 90);
+    else $2("stageHint").textContent = "Pinch both hands, stretch them farther apart, then release";
   }
 }
 function playString(s2, point, speed, at2) {
@@ -4266,7 +4380,6 @@ function playString(s2, point, speed, at2) {
   s2.wave = 1;
   const velocity = Math.max(0.12, Math.min(1, (speed - 90) / 1e3));
   synth.pluck(s2.note.freq, velocity, state.sound);
-  state.lastPluck = now;
   $2("stageHint").textContent = `Playing ${s2.note.name} \xB7 ${INSTRUMENTS[state.sound].hint}`;
 }
 function processHands(landmarks, now, handedness = []) {
@@ -4274,17 +4387,22 @@ function processHands(landmarks, now, handedness = []) {
     const label = handedness[index]?.[0]?.categoryName || handedness[index]?.[0]?.displayName;
     const id = label ? label.toLowerCase() : `hand-${index}`;
     const lm = smoothLandmarks(id, raw, now);
+    const thumbValid = isThumbLandmarkReliable(raw);
     const wasPinched = state.pinchStates.get(id) || false;
-    const pinched = pinch(lm, wasPinched);
+    const pinched = pinch(raw, wasPinched);
     state.pinchStates.set(id, pinched);
-    return { lm, id, pinched };
+    return { lm, raw, id, pinched, thumbValid };
   });
   $2("handCount").textContent = `${state.hands.length} ${state.hands.length === 1 ? "hand" : "hands"}`;
+  const readyHands = state.hands.filter((hand) => hand.thumbValid).length;
+  const gestureStatus = state.hands.length < 2 ? "Show both hands to draw a string" : readyHands < 2 ? "Keep both thumbs visible to pinch" : "Pinch thumb + index on both hands, stretch, then release";
+  if (!state.drawGestureActive && !state.retune) $2("stageHint").textContent = gestureStatus;
   const activeIds = new Set(state.hands.map((h2) => h2.id));
   for (const [id, filter] of state.handFilters) {
-    if (!activeIds.has(id) && now - filter.lastSeen > 700) {
+    if (!activeIds.has(id) && now - filter.lastSeen > 350) {
       state.handFilters.delete(id);
       state.pinchStates.delete(id);
+      for (const tip of [8, 12, 16, 20]) state.previousTips.delete(`${id}:${tip}`);
     }
   }
   const held = state.hands.filter((h2) => h2.pinched);
@@ -4293,21 +4411,32 @@ function processHands(landmarks, now, handedness = []) {
     state.drawReleaseAt = 0;
     state.retune = null;
     const a2 = toPoint(held[0].lm[8]), b2 = toPoint(held[1].lm[8]);
-    if (!state.pull) state.pull = { a: a2, b: b2 };
+    if (!state.pull) state.pull = { a: { ...a2 }, b: { ...b2 }, startLength: distance(a2, b2), maxLength: distance(a2, b2), maxA: { ...a2 }, maxB: { ...b2 }, lastBothSeen: now };
     else {
-      state.pull.a = a2;
-      state.pull.b = b2;
+      state.pull.a = { ...a2 };
+      state.pull.b = { ...b2 };
+      state.pull.lastBothSeen = now;
+      const currentLength = distance(a2, b2);
+      if (currentLength > (state.pull.maxLength || 0)) {
+        state.pull.maxLength = currentLength;
+        state.pull.maxA = { ...a2 };
+        state.pull.maxB = { ...b2 };
+      }
     }
   } else if (state.drawGestureActive) {
     if (held.length === 0) {
       if (!state.drawReleaseAt) state.drawReleaseAt = now;
-      if (now - state.drawReleaseAt >= 380) {
+      if (now - state.drawReleaseAt >= 160) {
         releasePull();
         state.drawGestureActive = false;
         state.drawReleaseAt = 0;
       }
     } else {
       state.drawReleaseAt = 0;
+      if (state.pull && now - (state.pull.lastBothSeen || now) > 900) {
+        state.pull = null;
+        state.drawGestureActive = false;
+      }
     }
     state.retune = null;
   } else if (held.length === 1) {
@@ -4392,6 +4521,35 @@ function draw(now) {
     ctx.fillRect(0, 0, w2, h2);
   }
   const palette = palettes[state.theme];
+  if (state.showZones) {
+    const zoneHeight = h2 / STRING_ZONES.length;
+    state.zones.forEach((zone, index) => {
+      const y2 = index * zoneHeight;
+      ctx.save();
+      ctx.fillStyle = zone.color;
+      ctx.globalAlpha = 0.15;
+      ctx.fillRect(0, y2, w2, zoneHeight);
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = zone.color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.moveTo(0, y2);
+      ctx.lineTo(w2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = "#f4f6ff";
+      ctx.font = '600 17px "Space Grotesk"';
+      ctx.fillText(`${zone.name} \xB7 ${zone.note}`, 22, y2 + 30);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = zone.color;
+      ctx.font = '600 13px "Space Grotesk"';
+      ctx.textAlign = "right";
+      ctx.fillText(zone.note, w2 - 22, y2 + 30);
+      ctx.restore();
+    });
+  }
   state.strings.forEach((s2, i2) => {
     const color = palette[i2 % palette.length];
     const age = (now - s2.last) / 1e3;
@@ -4448,8 +4606,8 @@ function draw(now) {
     });
   }
   state.hands.forEach((h3) => {
-    const color = h3.pinched ? "#fff" : palette[h3.id % palette.length];
-    [4, 8, 12, 16, 20].forEach((tip) => {
+    const color = h3.pinched ? "#fff" : palette[state.hands.indexOf(h3) % palette.length];
+    [8, 12, 16, 20].forEach((tip) => {
       const p2 = toPoint(h3.lm[tip]);
       ctx.fillStyle = color;
       ctx.shadowColor = color;
@@ -4458,6 +4616,15 @@ function draw(now) {
       ctx.arc(p2.x, p2.y, 4, 0, Math.PI * 2);
       ctx.fill();
     });
+    if (h3.thumbValid) {
+      const p2 = toPoint(h3.raw[4]);
+      ctx.fillStyle = "#ffcf70";
+      ctx.shadowColor = "#ffcf70";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(p2.x, p2.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.shadowBlur = 0;
     if (h3.pinched) {
       const p2 = toPoint(h3.lm[8]);
@@ -4543,7 +4710,7 @@ async function enterStage() {
   if (!raf) loop();
 }
 function loop() {
-  if (!state.running && stageWrap.hidden) return;
+  if (stageWrap.hidden) return;
   const now = performance.now();
   if (state.tracker && video.readyState >= 2 && video.currentTime !== state.lastVideoTime) {
     state.lastVideoTime = video.currentTime;
@@ -4565,7 +4732,7 @@ var pointerStart = null;
 var pointerLast = null;
 var pointerHeld = null;
 canvas.addEventListener("pointerdown", (e2) => {
-  if (state.mode !== "touch" && !e2.pointerType) return;
+  if (state.mode !== "touch") return;
   canvas.setPointerCapture(e2.pointerId);
   const p2 = canvasPoint(e2);
   state.pointer = p2;
@@ -4636,6 +4803,33 @@ $2("songBtn").addEventListener("click", () => {
     state.strings.push({ id: `song-${i2}`, a: { x: logicalWidth * 0.12, y: yy }, b: { x: logicalWidth * 0.88, y: yy }, length: logicalWidth * 0.76, note, born: 0, last: -1e3, wave: 0 });
   });
   $2("stageHint").textContent = "Preset loaded \xB7 Sweep across a glowing string to play";
+});
+var zonesToggle = $2("showZones");
+if (zonesToggle) {
+  zonesToggle.checked = state.showZones;
+  zonesToggle.addEventListener("change", (e2) => {
+    state.showZones = e2.target.checked;
+    try {
+      localStorage.setItem("airSymphonyShowZones", String(state.showZones));
+    } catch (error) {
+      console.warn("Could not save zone preference:", error);
+    }
+    $2("stageHint").textContent = state.showZones ? "String zones visible \xB7 New strings use the zone under their midpoint" : "String zones hidden \xB7 Zone pitch mapping remains active";
+  });
+}
+$2("editZonesBtn").addEventListener("click", () => {
+  renderZoneEditor();
+  $2("zonesDialog").showModal();
+});
+$2("closeZones").addEventListener("click", () => $2("zonesDialog").close());
+$2("cancelZones").addEventListener("click", () => $2("zonesDialog").close());
+$2("saveZones").addEventListener("click", saveZones);
+$2("resetZones").addEventListener("click", () => {
+  renderZoneEditor(DEFAULT_ZONES);
+  $2("zoneEditorStatus").textContent = "Default pitches and colours restored in the editor";
+});
+$2("zonesDialog").addEventListener("click", (e2) => {
+  if (e2.target === $2("zonesDialog")) $2("zonesDialog").close();
 });
 document.querySelectorAll("[data-instrument]").forEach((button) => button.addEventListener("click", () => {
   const instrument = button.dataset.instrument;

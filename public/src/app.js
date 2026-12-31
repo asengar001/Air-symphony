@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
-import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isThumbMarkerUsable, isPinch } from './music.js';
+import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES, STRING_ZONES, zoneForY, isThumbLandmarkReliable, isPinch } from './music.js';
 
 const HAND_MODEL = '/models/hand_landmarker.task';
 const WASM_ROOT = '/wasm';
@@ -76,8 +76,10 @@ function resize(){
   ctx.setTransform(canvas.width/logicalWidth,0,0,canvas.height/logicalHeight,0,0);
 }
 function toPoint(p){ return {x:(1-p.x)*logicalWidth,y:p.y*logicalHeight}; }
-function pinch(landmarks, wasPinched = false, thumbValid = true) {
-  return isPinch(landmarks, state.calibration.pinchSensitivity, wasPinched, thumbValid);
+function pinch(landmarks, wasPinched = false) {
+  // Pinch eligibility is based on the thumb-tip/index-tip geometry itself.
+  // The stricter thumb marker heuristic must never veto a real pinch.
+  return isPinch(landmarks, state.calibration.pinchSensitivity, wasPinched);
 }
 function smoothLandmarks(id, landmarks, now){
   const previous=state.handFilters.get(id);
@@ -113,7 +115,7 @@ function addString(a,b,minLength=90){
   $('stageHint').textContent=`${note.name} string created · Flick a finger across it to play`;
   return true;
 }
-function releasePull(){if(state.pull){const pull=state.pull;state.pull=null;const a=pull.maxA||pull.a,b=pull.maxB||pull.b;if((pull.maxLength||distance(a,b))>=90)addString(a,b,90);else $('stageHint').textContent='Stretch your hands farther apart before releasing to create a string';}}
+function releasePull(){if(state.pull){const pull=state.pull;state.pull=null;const a=pull.maxA||pull.a,b=pull.maxB||pull.b;const stretched=(pull.maxLength||distance(a,b)) >= Math.max(90,(pull.startLength||0)+70);if(stretched)addString(a,b,90);else $('stageHint').textContent='Pinch both hands, stretch them farther apart, then release';}}
 function playString(s,point,speed,at){
   const now=performance.now(); if(now-s.last<75||now-s.born<180)return;
   s.last=now;s.wave=1;
@@ -130,10 +132,9 @@ function processHands(landmarks,now,handedness=[]){
     const wasPinched=state.pinchStates.get(id)||false;
     // Use raw landmarks for pinch state to avoid smoothing delaying or
     // widening the thumb-index contact; use filtered landmarks for motion.
-    const pinched=pinch(raw,wasPinched,thumbValid);
+    const pinched=pinch(raw,wasPinched);
     state.pinchStates.set(id,pinched);
-    const thumbMarkerValid=isThumbMarkerUsable(raw);
-    return {lm,raw,id,pinched,thumbValid,thumbMarkerValid};
+    return {lm,raw,id,pinched,thumbValid};
   });
   $('handCount').textContent=`${state.hands.length} ${state.hands.length===1?'hand':'hands'}`;
   const readyHands=state.hands.filter(hand=>hand.thumbValid).length;
@@ -145,24 +146,36 @@ function processHands(landmarks,now,handedness=[]){
   }
   const held=state.hands.filter(h=>h.pinched);
   if(held.length===2){
-    // A single two-hand pinch session creates at most one string. Require a
-    // meaningful stretch before accepting release, avoiding tiny accidental strings.
+    // Start/update exactly one two-hand gesture. Both index fingertips define
+    // the string endpoints; keep the widest valid span until both pinches release.
     state.drawGestureActive=true;
     state.drawReleaseAt=0;
     state.retune=null;
     const a=toPoint(held[0].lm[8]),b=toPoint(held[1].lm[8]);
-    if(!state.pull)state.pull={a,b,maxLength:distance(a,b),maxA:{...a},maxB:{...b}};
-    else {state.pull.a=a;state.pull.b=b;const currentLength=distance(a,b);if(currentLength>(state.pull.maxLength||0)){state.pull.maxLength=currentLength;state.pull.maxA={...a};state.pull.maxB={...b};}}
+    if(!state.pull)state.pull={a:{...a},b:{...b},startLength:distance(a,b),maxLength:distance(a,b),maxA:{...a},maxB:{...b},lastBothSeen:now};
+    else {
+      state.pull.a={...a};state.pull.b={...b};state.pull.lastBothSeen=now;
+      const currentLength=distance(a,b);
+      if(currentLength>(state.pull.maxLength||0)){state.pull.maxLength=currentLength;state.pull.maxA={...a};state.pull.maxB={...b};}
+    }
   } else if(state.drawGestureActive){
+    // Releasing one hand slightly before the other is normal. Do not cancel the
+    // gesture; wait for both pinches to be released. Brief tracking dropouts are
+    // tolerated by the release debounce.
     if(held.length===0){
       if(!state.drawReleaseAt)state.drawReleaseAt=now;
-      if(now-state.drawReleaseAt>=380){
+      if(now-state.drawReleaseAt>=160){
         releasePull();
         state.drawGestureActive=false;
         state.drawReleaseAt=0;
       }
     } else {
       state.drawReleaseAt=0;
+      if(state.pull && now-(state.pull.lastBothSeen||now)>900){
+        // One hand has remained pinched for too long without the second hand;
+        // abandon the incomplete gesture rather than creating a false string.
+        state.pull=null;state.drawGestureActive=false;
+      }
     }
     state.retune=null;
   } else if(held.length===1){
@@ -238,7 +251,7 @@ function draw(now){
     const color=h.pinched?'#fff':palette[state.hands.indexOf(h)%palette.length];
     // Draw the thumb marker only when its landmark chain passed validation.
     [8,12,16,20].forEach(tip=>{const p=toPoint(h.lm[tip]);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=13;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();});
-    if(h.thumbMarkerValid){const p=toPoint(h.raw[4]);ctx.fillStyle='#ffcf70';ctx.shadowColor='#ffcf70';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();}
+    if(h.thumbValid){const p=toPoint(h.raw[4]);ctx.fillStyle='#ffcf70';ctx.shadowColor='#ffcf70';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();}
     ctx.shadowBlur=0;
     if(h.pinched){const p=toPoint(h.lm[8]);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,13,0,Math.PI*2);ctx.stroke();}
   });
