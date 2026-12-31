@@ -1,11 +1,9 @@
+import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { Synth, INSTRUMENTS } from './audio.js';
 import { distance, distanceToSegment, segmentCrossing, noteForLength, NOTES } from './music.js';
 
-const MEDIAPIPE_SOURCES = [
-  { module: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs', wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm' },
-  { module: 'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs', wasm: 'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm' }
-];
-const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const HAND_MODEL = '/models/hand_landmarker.task';
+const WASM_ROOT = '/wasm';
 const $ = id => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
@@ -118,24 +116,25 @@ function draw(now){
   if(now-state.lastFrame>0){state.fps=.85*state.fps+.15*(1000/(now-state.lastFrame));$('fpsLabel').textContent=`${Math.round(state.fps)} FPS`; }state.lastFrame=now;
 }
 async function loadHandTracker(){
-  const failures=[];
-  for(const source of MEDIAPIPE_SOURCES){
-    try{
-      setStatus('Loading hand tracking library…');
-      const {FilesetResolver,HandLandmarker}=await import(source.module);
-      const files=await FilesetResolver.forVisionTasks(source.wasm);
-      const options={baseOptions:{modelAssetPath:HAND_MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.4,minTrackingConfidence:.4};
-      try{return await HandLandmarker.createFromOptions(files,options);}
-      catch(gpuError){
-        options.baseOptions.delegate='CPU';
-        try{return await HandLandmarker.createFromOptions(files,options);}
-        catch(cpuError){throw new Error(`GPU and CPU hand tracking initialization failed: ${cpuError.message||gpuError.message}`);}
-      }
-    }catch(error){
-      failures.push(`${source.module}: ${error.message||error}`);
+  setStatus('Loading hand tracking library…');
+  const files = await FilesetResolver.forVisionTasks(WASM_ROOT);
+  const options = {
+    baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' },
+    runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: .45,
+    minHandPresenceConfidence: .4,
+    minTrackingConfidence: .4
+  };
+  try {
+    return await HandLandmarker.createFromOptions(files, options);
+  } catch (gpuError) {
+    options.baseOptions.delegate = 'CPU';
+    try {
+      return await HandLandmarker.createFromOptions(files, options);
+    } catch (cpuError) {
+      throw new Error(`Hand tracking initialization failed (GPU and CPU): ${cpuError.message || gpuError.message}`);
     }
   }
-  throw new Error(`Could not load MediaPipe from either CDN. Check your internet connection, ad blocker, or network firewall. ${failures.join(' | ')}`);
 }
 async function startCamera(){
   $('startCamera').disabled=true;setStatus('Requesting camera…');

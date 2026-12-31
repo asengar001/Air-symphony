@@ -2,3 +2,6 @@ node_modules/
 .wrangler/
 .dev.vars
 .DS_Store
+public/src/app.bundle.js
+public/wasm/
+public/models/
